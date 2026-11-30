@@ -34,7 +34,7 @@ EEDTOY ist ein Desktop-Konfigurator für unterstützte EnOcean-Geräte und ELTAK
 flowchart LR
   A[Gateway wählen] --> B[Geräte hinzufügen oder importieren]
   B --> C[Pro Gerät YAML-Gateway zuordnen]
-  C --> D{Controller-ID muss geändert werden?}
+  C --> D{Controller-ID muss in Aktor geschrieben werden?}
   D -- Ja --> E[RS485 verbinden und schreiben]
   D -- Nein --> F[YAML generieren]
   E --> F
