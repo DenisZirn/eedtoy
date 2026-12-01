@@ -2162,7 +2162,7 @@ export default function App() {
   const projectActionsRef = useRef({ open: null, save: null, saveAs: null });
   // Electron's native undo role only edits text inputs. Keep an independent
   // history of device-list changes (add/edit/delete/import/gateway assignment).
-  const deviceUndoRef = useRef({ past: [], current: devices, future: [], skip: false });
+  const deviceUndoRef = useRef({ past: [], current: devices, future: [] });
   const deviceUndoActionsRef = useRef({ undo: null, redo: null });
 
 
@@ -2329,7 +2329,7 @@ export default function App() {
     setGateway(loadedGateway);
     // Opening another project must not offer undo into the previous project.
     if (typeof deviceUndoRef !== "undefined" && deviceUndoRef.current) {
-      deviceUndoRef.current = { past: [], current: loadedDevices, future: [], skip: true };
+      deviceUndoRef.current = { past: [], current: loadedDevices, future: [] };
     }
     setDevices(loadedDevices);
     setExtraGateways(loadedGateways);
@@ -2377,13 +2377,9 @@ export default function App() {
   useEffect(() => {
     const history = deviceUndoRef.current;
     if (history.current === devices) return;
-    if (history.skip) {
-      history.skip = false;
-    } else {
-      history.past.push(history.current);
-      if (history.past.length > 50) history.past.shift();
-      history.future = [];
-    }
+    history.past.push(history.current);
+    if (history.past.length > 50) history.past.shift();
+    history.future = [];
     history.current = devices;
   }, [devices]);
 
@@ -2394,7 +2390,6 @@ export default function App() {
       const previous = history.past.pop();
       history.future.push(history.current);
       history.current = previous;
-      history.skip = true;
       setDevices(previous);
       setEditIdx(null);
       setForm(createEmptyForm());
@@ -2408,7 +2403,6 @@ export default function App() {
       const next = history.future.pop();
       history.past.push(history.current);
       history.current = next;
-      history.skip = true;
       setDevices(next);
       setEditIdx(null);
       setForm(createEmptyForm());
@@ -2453,23 +2447,10 @@ export default function App() {
       if (action === "open-project") projectActionsRef.current.open?.();
       if (action === "save-project") projectActionsRef.current.save?.();
       if (action === "save-project-as") projectActionsRef.current.saveAs?.();
-      if (action === "undo-devices" || action === "redo-devices") {
-        // Preserve Chromium's native text-field undo history while letting
-        // the application undo device edits when focus is outside an editor.
-        const active = document.activeElement;
-        const isTextEditor = active && (
-          active.isContentEditable ||
-          active.tagName === "TEXTAREA" ||
-          (active.tagName === "INPUT" && /^(text|search|email|url|tel|number|password)$/i.test(active.type))
-        );
-        if (isTextEditor) {
-          document.execCommand(action === "undo-devices" ? "undo" : "redo");
-        } else if (action === "undo-devices") {
-          deviceUndoActionsRef.current.undo?.();
-        } else {
-          deviceUndoActionsRef.current.redo?.();
-        }
-      }
+      // Explicit menu commands always target device history, independent of
+      // keyboard focus (which may still be on a text field from an edit).
+      if (action === "undo-devices") deviceUndoActionsRef.current.undo?.();
+      if (action === "redo-devices") deviceUndoActionsRef.current.redo?.();
       if (action === "device-database") window.electronAPI?.openDeviceDatabase?.();
       if (action === "device-db-import" && isDeviceDatabaseWindow) openDeviceDatabaseImportDialog();
       if (action === "device-db-export" && isDeviceDatabaseWindow) exportDeviceDatabase();
@@ -2496,6 +2477,30 @@ export default function App() {
       cleanupDeviceDatabase?.();
     };
   }, [isElectron]);
+
+  // Handle Ctrl+Z / Ctrl+Shift+Z in the renderer. The Electron main-menu
+  // accelerator previously raced Chromium's native input undo, which could
+  // consume the key without reaching our application history.
+  useEffect(() => {
+    if (!isElectron || isDeviceDatabaseWindow) return undefined;
+    const onUndoKey = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+      const active = document.activeElement;
+      const editingText = active && (
+        active.isContentEditable ||
+        active.tagName === "TEXTAREA" ||
+        (active.tagName === "INPUT" && /^(text|search|email|url|tel|number|password)$/i.test(active.type))
+      );
+      // Native text editing keeps its own undo/redo history.
+      if (editingText) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.shiftKey) deviceUndoActionsRef.current.redo?.();
+      else deviceUndoActionsRef.current.undo?.();
+    };
+    window.addEventListener("keydown", onUndoKey, true);
+    return () => window.removeEventListener("keydown", onUndoKey, true);
+  }, [isElectron, isDeviceDatabaseWindow]);
 
   useEffect(() => {
     storeLanguage(language);
