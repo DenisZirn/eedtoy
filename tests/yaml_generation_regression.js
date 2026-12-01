@@ -39,7 +39,7 @@ vm.createContext(context);
 vm.runInContext(helperSource, context, { filename: 'src/App.helpers.jsx' });
 const api = context.__api;
 
-assert(api.APP_VERSION === '1.1.06', 'Application version is 1.1.06');
+assert(api.APP_VERSION === '1.1.07', 'Application version is 1.1.07');
 assert(Object.keys(api.EEP_DB).length === 85, 'Approved device profiles exclude FKS-B and include FHK61 variants');
 
 const fhk61Models = ['FHK61-230V','FHK61U-230V','FHK61SSR-230V'];
@@ -141,7 +141,7 @@ const devices = [
 ];
 
 const deYaml = api.generateYaml(gateway, devices, [], '', 'de');
-assertIncludes(deYaml, '# Version: 1.1.06', 'German YAML version header');
+assertIncludes(deYaml, '# Version: 1.1.07', 'German YAML version header');
 assertIncludes(deYaml, '# Generiert:', 'German YAML timestamp label');
 assertIncludes(deYaml, 'device_type: fam14', 'Gateway type export');
 assertIncludes(deYaml, 'base_id: FF-AA-BB-00', 'Gateway base ID export');
