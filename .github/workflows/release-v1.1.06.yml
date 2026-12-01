@@ -144,3 +144,5 @@ jobs:
             gh release upload $env:RELEASE_TAG $installer --repo $env:GH_REPO --clobber
             gh release edit $env:RELEASE_TAG --repo $env:GH_REPO --title "EEDTOY $env:RELEASE_TAG" --notes-file RELEASE_NOTES.md --latest
           }
+
+# Release workflow activated for v1.1.06.
