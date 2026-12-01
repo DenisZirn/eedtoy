@@ -13,6 +13,10 @@ assert.match(markup, /<progress/, 'A native progress bar is visible');
 assert.match(markup, /onUpdateDownloadProgress/, 'Download progress UI subscribes to events');
 assert.match(main, /progressDialog\.update\(received\)/, 'Stream reports received installer bytes');
 assert.match(main, /progressDialog\.close\(\)/, 'Download progress dialog is dismissed');
+assert.match(main, /testCurrentDownload: true/, 'Manual menu provides a same-version download test');
+assert.match(main, /if \(testCurrentDownload\)/, 'Same-version download uses a test-only completion path');
+assert.match(main, /await fs\.rm\(targetDir, \{ recursive: true, force: true \}\)/, 'Test download deletes the temporary installer');
+
 
 const start = main.indexOf('function showUpdateDownloadProgress(expectedSize)');
 const end = main.indexOf('async function checkForApplicationUpdate(', start);
