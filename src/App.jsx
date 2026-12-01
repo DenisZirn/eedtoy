@@ -2330,7 +2330,9 @@ export default function App() {
     setConnectingWriteGateway(false);
     setGateway(loadedGateway);
     // Opening another project must not offer undo into the previous project.
-    deviceUndoRef.current = { past: [], current: loadedDevices, future: [], skip: true };
+    if (typeof deviceUndoRef !== "undefined" && deviceUndoRef.current) {
+      deviceUndoRef.current = { past: [], current: loadedDevices, future: [], skip: true };
+    }
     setDevices(loadedDevices);
     setExtraGateways(loadedGateways);
     // A saved form is only meaningful while a real device is actively being edited.
