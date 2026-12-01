@@ -142,17 +142,7 @@ assert(api.getPct14Mapping('FAE14LPR')?.eep === 'A5-10-06-FAE14LPR', 'PCT14 maps
 assert(api.getPct14Mapping('FMS14')?.eep === 'M5-38-08-FMS14', 'PCT14 maps FMS14 to its dedicated profile');
 assert(api.getPct14Mapping('FMS14')?.channels === 2, 'PCT14 imports FMS14 as exactly two channels');
 assert(api.getPct14Mapping('FMS14')?.sender_eep === 'A5-38-08', 'FMS14 uses controller sender EEP A5-38-08');
-const fksB = api.EEP_DB['A5-20-04-FKS-B'];
-assert(fksB?.platform === 'climate', 'FKS-B is exported as a climate actuator');
-assert(fksB?.eep_out === 'A5-20-04' && fksB?.sender_eep === 'A5-20-04', 'FKS-B uses the FKS-H compatible A5-20-04 profile in both directions');
-assert(fksB?.teach_in_telegram === '80-20-0D-80', 'FKS-B has the A5-20-04 teach-in telegram');
-assert(fksB?.min_target_temperature === 10 && fksB?.max_target_temperature === 30, 'FKS-B target range is 10 to 30 degrees Celsius');
-const fksBYaml = api.generateYaml(gateway, [{name:'FKS-B Wohnzimmer',eep:'A5-20-04-FKS-B',platform:'climate',dev_id:'05-00-00-01',sender_id:'FF-AA-BB-10',sender_eep:'A5-20-04',device_type:'FKS-B'}], [], '', 'de');
-assertIncludes(fksBYaml, 'name: "FKS-B Wohnzimmer"', 'FKS-B YAML keeps its own device name');
-assertIncludes(fksBYaml, 'eep: "A5-20-04"', 'FKS-B YAML exports A5-20-04');
-assertIncludes(fksBYaml, 'teach_in_telegram: "80-20-0D-80"', 'FKS-B YAML exports its teach-in telegram');
-assertIncludes(fksBYaml, 'min_target_temperature: 10', 'FKS-B YAML exports minimum target temperature');
-assertIncludes(fksBYaml, 'max_target_temperature: 30', 'FKS-B YAML exports maximum target temperature');
+assert(!api.EEP_DB['A5-20-04-FKS-B'], 'Retired FKS-B profile is no longer offered');
 
 const fah = api.EEP_DB['A5-06-01-FAH'];
 assert(fah?.platform === 'sensor' && fah?.eep_out === 'A5-06-01', 'FAH uses sensor EEP A5-06-01');
