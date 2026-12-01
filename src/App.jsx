@@ -2366,7 +2366,9 @@ export default function App() {
     setWriteBusPortManual(state.writeBusPortManual === true);
     writeConnectRequestRef.current += 1;
     setConnectingWriteGateway(false);
-    resetProjectSignatureRef.current = true;
+    if (typeof resetProjectSignatureRef !== "undefined" && resetProjectSignatureRef.current) {
+      resetProjectSignatureRef.current = true;
+    }
     setGateway(loadedGateway);
     // Opening another project must not offer undo into the previous project.
     if (typeof deviceUndoRef !== "undefined" && deviceUndoRef.current) {
