@@ -237,7 +237,7 @@ for(const language of ['de','en']) {
   for(const key of ['sender','teach_in_telegram','battery_low_data'])assert(!Object.hasOwn(entry,key));
 }
 const waterMigrated=api.migrateCustomDeviceDatabase({__eedtoy_database_mode:'authoritative',__eedtoy_database_schema:60,'A5-06-01-FAH':{...api.DEFAULT_EEP_DB['A5-06-01-FAH'],label:'Eigener Name'}});
-assert.equal(waterMigrated.__eedtoy_database_schema,62);
+assert.equal(waterMigrated.__eedtoy_database_schema,63);
 assert.equal(waterMigrated['F6-05-01-FWS81'].device_type,'FWS81');
 assert.equal(waterMigrated['A5-06-01-FAH'].label,'Eigener Name');
 delete waterMigrated['F6-05-01-FWS81'];
@@ -256,7 +256,7 @@ const oldUserDatabase = {
   'A5-06-01-FAH':{...api.DEFAULT_EEP_DB['A5-06-01-FAH'], label:'Meine Helligkeit'},
 };
 const migratedFhk = api.migrateCustomDeviceDatabase(oldUserDatabase);
-assert.equal(migratedFhk.__eedtoy_database_schema,62);
+assert.equal(migratedFhk.__eedtoy_database_schema,63);
 for(const key of fhk61ProfileKeys)assert(migratedFhk[key],key+' migrated into existing user database');
 assert.equal(migratedFhk['A5-10-06-FHK61-230V'].label,'Benutzername FHK61');
 assert.equal(migratedFhk['A5-06-01-FAH'].label,'Meine Helligkeit');
