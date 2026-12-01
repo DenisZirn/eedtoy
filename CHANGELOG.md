@@ -1,3 +1,11 @@
+## 1.1.07
+
+- Fortschrittsfenster für den Download von EEDTOY-Updates mit Prozentwert, übertragenen MB und Windows-Taskleistenfortschritt; vorhandene Größen- und SHA256-Prüfung bleibt erhalten.
+- FSM60B Betriebsarten 1 bis 4 als Profilmetadaten und im YAML als numerisches `operating_mode`.
+- FSM60B-Betriebsart in der editierbaren Gerätedatenbank; keine doppelte Auswahl im Geräteformular.
+- Bestehende FSM60B-Profile aus älteren Projekten werden über ihren Profil-Schlüssel korrekt erkannt.
+- Regressionstests für Update-Fortschritt und alle FSM60B-Betriebsarten.
+
 ## 1.1.06
 
 - Geräteänderungen per Strg+Z / Strg+Umschalt+Z sowie Bearbeiten → Rückgängig / Wiederholen; Historie für Geräteliste und Gateway-Zuordnung.
