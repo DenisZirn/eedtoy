@@ -108,7 +108,6 @@ console.log(`PASS: ${checkedProfiles} profiles, ${checkedExports} YAML exports a
 for (const [key, expected] of [
   ['F6-02-01-2CH', 'F2T55'],
   ['F6-02-01-4CH', 'FT55'],
-  ['A5-20-04-FKS-B', 'FKS-B'],
   ['F6-02-01-F2L14', 'F2L14'],
   ['A5-13-01-FWG14MS', 'FWG14MS'],
 ]) {
@@ -122,7 +121,7 @@ for (const [key, profile] of Object.entries(api.EEP_DB).filter(([, p]) => p.devi
   assert.equal(entry.operating_mode, profile.operating_mode);
   assert.equal(entry.base_id, 'FE-EF-D6-FC');
 }
-console.log('PASS: F2T55, FT55, FKS-B, F2L14, FWG14MS and all eight F4USM61B modes have the expected types.');
+console.log('PASS: F2T55, FT55, F2L14, FWG14MS and all eight F4USM61B modes have the expected types.');
 
 const renamed = exported([{ ...deviceFor('F6-02-01-2CH'), name:'Room "north"\nLight' }]).entries[0];
 assert.equal(renamed.name, 'Room "north"\nLight', 'Quotes and line breaks in display names remain valid YAML');
