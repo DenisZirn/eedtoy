@@ -2453,8 +2453,23 @@ export default function App() {
       if (action === "open-project") projectActionsRef.current.open?.();
       if (action === "save-project") projectActionsRef.current.save?.();
       if (action === "save-project-as") projectActionsRef.current.saveAs?.();
-      if (action === "undo-devices") deviceUndoActionsRef.current.undo?.();
-      if (action === "redo-devices") deviceUndoActionsRef.current.redo?.();
+      if (action === "undo-devices" || action === "redo-devices") {
+        // Preserve Chromium's native text-field undo history while letting
+        // the application undo device edits when focus is outside an editor.
+        const active = document.activeElement;
+        const isTextEditor = active && (
+          active.isContentEditable ||
+          active.tagName === "TEXTAREA" ||
+          (active.tagName === "INPUT" && /^(text|search|email|url|tel|number|password)$/i.test(active.type))
+        );
+        if (isTextEditor) {
+          document.execCommand(action === "undo-devices" ? "undo" : "redo");
+        } else if (action === "undo-devices") {
+          deviceUndoActionsRef.current.undo?.();
+        } else {
+          deviceUndoActionsRef.current.redo?.();
+        }
+      }
       if (action === "device-database") window.electronAPI?.openDeviceDatabase?.();
       if (action === "device-db-import" && isDeviceDatabaseWindow) openDeviceDatabaseImportDialog();
       if (action === "device-db-export" && isDeviceDatabaseWindow) exportDeviceDatabase();
