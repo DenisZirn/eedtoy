@@ -4434,19 +4434,6 @@ export default function App() {
                 </select>
               </div>
 
-              {fsm60bModeForDevice(form) > 0 && (
-                <div style={{maxWidth:360,marginBottom:".7rem"}}>
-                  <label htmlFor="fsm60b-operating-mode">{language === "en" ? "FSM60B operating mode" : "FSM60B Betriebsart"}</label>
-                  <select id="fsm60b-operating-mode" value={fsm60bModeForDevice(form)}
-                    onChange={event => changeEep(FSM60B_MODE_PROFILES[Number(event.target.value)])}>
-                    {[1,2,3,4].map(mode => <option key={mode} value={mode}>{language === "en" ? `Mode ${mode}` : `Betriebsart ${mode}`}</option>)}
-                  </select>
-                  <div style={{fontSize:".68rem",color:"#53616f",marginTop:".3rem"}}>
-                    {language === "en" ? "The selection sets the matching EEP and exports operating_mode: 1–4. It does not change the physical jumpers." : "Die Auswahl setzt das passende EEP und exportiert operating_mode: 1–4. Die Jumper am Gerät werden nicht verändert."}
-                  </div>
-                </div>
-              )}
-
               {/* Home Assistant entity domain: optional per-device override. */}
               {supportsLightSwitchSelection(profile) && (
                 <div style={{maxWidth:370,marginBottom:".7rem"}}>
