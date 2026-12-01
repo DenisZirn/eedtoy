@@ -93,7 +93,6 @@ const DEFAULT_EEP_DB = {
 
   // ── Heizung / Stellantrieb ───────────────────────────────────
   "A5-20-01-FKS-SV": { group:"Heizung / Stellantrieb", label:"FKS-SV – Smart Valve / Heizkörper-Stellantrieb (A5-20-01)", platform:"climate", needs_sender:true, teach_in_telegram:"80-08-0D-80", sender_eep:"A5-20-01", eep_out:"A5-20-01", fks_sv_device:true, device_type:"FKS-SV", eltako:"FKS-SV" },
-  "A5-20-04-FKS-B": { group:"Heizung / Stellantrieb", label:"FKS-B – Batterie-Heizkörper-Stellantrieb wie FKS-H (A5-20-04)", platform:"climate", needs_sender:true, teach_in_telegram:"80-20-0D-80", sender_eep:"A5-20-04", eep_out:"A5-20-04", device_family:"FKS-B", bidirectional:true, min_target_temperature:10, max_target_temperature:30, device_type:"FKS-B", eltako:"FKS-B" },
 
   // ── Lüftung ──────────────────────────────────────────────────
   "F6-02-01-F2L14": { group:"Lüftung", label:"F2L14 – 2-Stufen-Lüftungsrelais (F6-02-01)", platform:"fan", needs_sender:true, teach_in_telegram:"30", sender_eep:"F6-02-01", eep_out:"F6-02-01", device_family:"F2L14", address_span:2, f2l14_mode:"exclusive", device_type:"F2L14", eltako:"F2L14" },
@@ -171,7 +170,7 @@ const DEVICE_DB_STORAGE_KEY = "eedtoy.customDeviceDatabase.v1";
 const DEVICE_DB_DELETED_KEYS = "__deleted_keys";
 const DEVICE_DB_MODE_KEY = "__eedtoy_database_mode";
 const DEVICE_DB_SCHEMA_KEY = "__eedtoy_database_schema";
-const DEVICE_DB_SCHEMA_VERSION = 62;
+const DEVICE_DB_SCHEMA_VERSION = 63;
 const DEVICE_DB_MODE_AUTHORITATIVE = "authoritative";
 const PROFILE_KEY_ALIASES = {
   "07-37-F7-FRGBW14": "07-3F-7F-FRGBW14",
@@ -226,6 +225,8 @@ function migrateCustomDeviceDatabase(input) {
   // the built-in database in FIX43. Add them once to existing authoritative
   // databases, then record the schema so a later deliberate deletion stays deleted.
   const schemaVersion = Number(database[DEVICE_DB_SCHEMA_KEY] || 0);
+  // The retired stock profile must not reappear from older database overlays.
+  delete database["A5-20-04-FKS-B"];
   // Schema 59: only repair the former shared built-in weather name. Keep
   // custom labels, profile settings and deleted entries as the user saved them.
   if (schemaVersion < 59) {
@@ -328,12 +329,6 @@ function migrateCustomDeviceDatabase(input) {
           };
         }
 
-        // v1.0.97: Add the FKS-B as an A5-20-04 climate actuator. The GFA5
-        // handles this device with the same radio profile as the FKS-H.
-        if (schemaVersion < 54 && !database["A5-20-04-FKS-B"]) {
-          database["A5-20-04-FKS-B"] = { ...DEFAULT_EEP_DB["A5-20-04-FKS-B"] };
-        }
-
         // v1.0.99: Add FAH illuminance and FRW-ws smoke/battery
         // profiles once. Later edits or intentional deletions remain untouched.
         if (schemaVersion < 55) {
@@ -389,6 +384,9 @@ function migrateCustomDeviceDatabase(input) {
           if (!database[key]) database[key] = { ...DEFAULT_EEP_DB[key] };
         }
       }
+      // Schema 63: Retire FKS-B from the built-in device selection.
+      // Preserve unrelated user-defined A5-20-04 profiles.
+      delete database["A5-20-04-FKS-B"];
       database[DEVICE_DB_SCHEMA_KEY] = DEVICE_DB_SCHEMA_VERSION;
     }
     return withTechnicalDeviceTypes(database);
