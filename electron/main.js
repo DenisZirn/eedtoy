@@ -154,6 +154,7 @@ function buildApplicationMenu() {
       label: t('menu.help'),
       submenu: [
         { label: t('menu.checkUpdates'), click: () => checkForApplicationUpdate({ silent: false }) },
+        { label: currentLanguage === 'en' ? 'Test update download (current version)' : 'Update-Download testen (aktuelle Version)', click: () => checkForApplicationUpdate({ silent: false, testCurrentDownload: true }) },
         { label: t('menu.decentralizedTeachIn'), click: () => openDecentralizedTeachInHelp() },
         { type: 'separator' },
         { label: t('menu.about'), click: () => showAboutDialog() },
@@ -217,12 +218,61 @@ function _getJsonHttps(url) {
   });
 }
 
-async function checkForApplicationUpdate({ silent = false } = {}) {
+function showUpdateDownloadProgress(expectedSize) {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  const win = new BrowserWindow({
+    width: 470, height: 245, minWidth: 470, minHeight: 245,
+    parent, modal: Boolean(parent), show: false, resizable: false,
+    minimizable: false, maximizable: false, closable: false,
+    autoHideMenuBar: true, icon: getAppIconPath(),
+    title: currentLanguage === 'en' ? 'Downloading update' : 'Update wird heruntergeladen',
+    backgroundColor: '#f7fafc',
+    webPreferences: {
+      nodeIntegration: false, contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+  let ready = false;
+  let latest = { phase: 'download', received: 0, total: expectedSize, percent: 0 };
+  let published = null;
+  const publish = () => {
+    if (!ready || win.isDestroyed()) return;
+    if (published?.percent === latest.percent && published?.phase === latest.phase) return;
+    published = latest;
+    win.webContents.send('update-download-progress', latest);
+  };
+  win.webContents.once('did-finish-load', () => {
+    ready = true;
+    if (!win.isDestroyed()) win.show();
+    publish();
+  });
+  win.loadFile(path.join(__dirname, 'update-download-progress.html'), {
+    query: { lang: currentLanguage },
+  }).catch(error => console.error('[update-progress] Failed to open progress dialog:', error));
+  const update = (received, phase = 'download') => {
+    latest = {
+      phase, received, total: expectedSize,
+      percent: Math.min(100, Math.floor(received * 100 / expectedSize)),
+    };
+    publish();
+    if (parent && !parent.isDestroyed()) parent.setProgressBar(phase === 'verify' ? 1 : received / expectedSize);
+  };
+  const close = () => {
+    if (parent && !parent.isDestroyed()) parent.setProgressBar(-1);
+    if (!win.isDestroyed()) {
+      win.setClosable(true);
+      win.close();
+    }
+  };
+  return { update, close };
+}
+
+async function checkForApplicationUpdate({ silent = false, testCurrentDownload = false } = {}) {
   try {
     const release = await _getJsonHttps(UPDATE_RELEASE_API);
     if (!release || release.draft || release.prerelease) return false;
     const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-    if (!_isNewerVersion(latestVersion, app.getVersion())) {
+    if (!testCurrentDownload && !_isNewerVersion(latestVersion, app.getVersion())) {
       if (!silent) {
         await dialog.showMessageBox(mainWindow || undefined, {
           type: 'info',
@@ -254,9 +304,15 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
 
     const result = await dialog.showMessageBox(mainWindow || undefined, {
       type: 'info',
-      title: t('update.availableTitle'),
-      message: t('update.available', { version: latestVersion }),
-      detail: t('update.question'),
+      title: testCurrentDownload
+        ? (currentLanguage === 'en' ? 'Test download' : 'Test-Download')
+        : t('update.availableTitle'),
+      message: testCurrentDownload
+        ? (currentLanguage === 'en' ? 'Download the latest installer to test the progress bar?' : 'Aktuellen Installer herunterladen, um den Ladebalken zu testen?')
+        : t('update.available', { version: latestVersion }),
+      detail: testCurrentDownload
+        ? (currentLanguage === 'en' ? 'No installation will start. The downloaded test file will be deleted after verification.' : 'Es wird nichts installiert. Die Testdatei wird nach der Prüfung wieder gelöscht.')
+        : t('update.question'),
       buttons: [t('update.download'), t('update.later')],
       defaultId: 0,
       cancelId: 1,
@@ -273,6 +329,8 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
     const targetPath = path.join(targetDir, safeName);
     const hash = crypto.createHash('sha256');
     let received = 0;
+    const progressDialog = showUpdateDownloadProgress(expectedSize);
+    try {
 
     const download = await new Promise((resolve, reject) => {
       const request = https.get(asset.browser_download_url, response => {
@@ -306,11 +364,13 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
           return;
         }
         hash.update(chunk);
+        progressDialog.update(received);
         callback(null, chunk);
       },
     });
     await pipeline(download, verifier, fsSync.createWriteStream(targetPath, { flags: 'wx' }));
     if (received !== expectedSize) throw new Error('Installer unvollständig heruntergeladen.');
+    progressDialog.update(expectedSize, 'verify');
 
     const digest = hash.digest('hex').toLowerCase();
     if (asset.digest) {
@@ -320,6 +380,19 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
       }
     }
 
+    progressDialog.close();
+    if (testCurrentDownload) {
+      await fs.rm(targetDir, { recursive: true, force: true });
+      await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: currentLanguage === 'en' ? 'Download test successful' : 'Download-Test erfolgreich',
+        message: currentLanguage === 'en' ? 'The installer was downloaded and verified successfully.' : 'Der Installer wurde vollständig heruntergeladen und erfolgreich überprüft.',
+        detail: currentLanguage === 'en' ? 'No update was installed.' : 'Es wurde kein Update installiert.',
+        buttons: ['OK'],
+        icon: getAppIconPath(),
+      });
+      return true;
+    }
     const installResult = await dialog.showMessageBox(mainWindow || undefined, {
       type: 'question',
       title: t('update.installTitle'),
@@ -335,6 +408,9 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
     const launchError = await shell.openPath(targetPath);
     if (launchError) throw new Error(launchError);
     return true;
+    } finally {
+      progressDialog.close();
+    }
   } catch (error) {
     console.error('[update-check]', error);
     if (!silent) {
