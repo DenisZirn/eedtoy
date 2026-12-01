@@ -2164,6 +2164,41 @@ export default function App() {
   // history of device-list changes (add/edit/delete/import/gateway assignment).
   const deviceUndoRef = useRef({ past: [], current: devices, future: [] });
   const deviceUndoActionsRef = useRef({ undo: null, redo: null });
+  const savedProjectSignatureRef = useRef(null);
+  const resetProjectSignatureRef = useRef(false);
+  const currentProjectSignatureRef = useRef("");
+  const [projectDirty, setProjectDirty] = useState(false);
+  // Only persist meaningful project fields. Navigation, generated YAML, and
+  // diagnostic/status messages are not unsaved user configuration changes.
+  const projectSignature = (state) => JSON.stringify({
+    gateway: state.gateway, devices: state.devices, extraGateways: state.extraGateways,
+    editIdx: state.editIdx ?? null,
+    form: state.editIdx != null ? state.form : null,
+    importFam14Gateway: !!state.importFam14Gateway,
+    importFgw14Gateway: !!state.importFgw14Gateway,
+    pct14DetectedFam14: !!state.pct14DetectedFam14,
+    pct14DetectedFgw14: !!state.pct14DetectedFgw14,
+    pct14GatewayBaseId: state.pct14GatewayBaseId || "",
+    multiBusEnabled: !!state.multiBusEnabled,
+    busSystems: state.busSystems, importBusId: state.importBusId || "",
+    writeBusId: state.writeBusId || "",
+    writeBusPort: state.writeBusPort || "",
+    writeBusPortManual: !!state.writeBusPortManual,
+    writeTargetGatewayKey: state.writeTargetGatewayKey || "",
+  });
+  const currentProjectState = () => ({
+    gateway, devices, extraGateways, form, editIdx,
+    importFam14Gateway, importFgw14Gateway, pct14DetectedFam14,
+    pct14DetectedFgw14, pct14GatewayBaseId, multiBusEnabled,
+    busSystems, importBusId, writeBusId, writeBusPort,
+    writeBusPortManual, writeTargetGatewayKey,
+  });
+  const markProjectSaved = (project) => {
+    savedProjectSignatureRef.current = projectSignature(project.state);
+    const dirty = currentProjectSignatureRef.current !== savedProjectSignatureRef.current;
+    setProjectDirty(dirty);
+    window.electronAPI?.setProjectDirty?.(dirty);
+  };
 
 
   const isElectron = typeof window !== "undefined" && window.electronAPI?.isElectron;
@@ -2228,29 +2263,31 @@ export default function App() {
   const handleSaveProject = async () => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopSaveOnly"));
-      return;
+      return false;
     }
     if (!projectFilePath) return handleSaveProjectAs();
     const project = prepareProjectSave();
-    if (!project) return;
+    if (!project) return false;
     const result = await window.electronAPI.saveProject({ project, path: projectFilePath });
     if (result?.needsSaveAs) return handleSaveProjectAs();
     if (!result?.ok) {
       showProjectMessage(t("project.saveFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
-      return;
+      return false;
     }
     setProjectFileName(result.fileName || projectFileName);
     acceptSavedProject(project);
+    markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
+    return true;
   };
 
   const handleSaveProjectAs = async () => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopSaveOnly"));
-      return;
+      return false;
     }
     const project = prepareProjectSave();
-    if (!project) return;
+    if (!project) return false;
     const suggestedName = projectFileName
       ? projectFileName.replace(/\.(eedtoy|json)$/i, "")
       : `EEDTOY-${language === "en" ? "Project" : "Projekt"}-${new Date().toISOString().slice(0, 10)}`;
@@ -2259,15 +2296,17 @@ export default function App() {
       suggestedName,
       currentFileName: projectFileName,
     });
-    if (result?.canceled) return;
+    if (result?.canceled) return false;
     if (!result?.ok) {
       showProjectMessage(t("project.saveFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
-      return;
+      return false;
     }
     setProjectFileName(result.fileName || `EEDTOY-${language === "en" ? "Project" : "Projekt"}.eedtoy`);
     setProjectFilePath(result.path || "");
     acceptSavedProject(project);
+    markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
+    return true;
   };
 
   const handleOpenProject = async () => {
@@ -2326,6 +2365,7 @@ export default function App() {
     setWriteBusPortManual(state.writeBusPortManual === true);
     writeConnectRequestRef.current += 1;
     setConnectingWriteGateway(false);
+    resetProjectSignatureRef.current = true;
     setGateway(loadedGateway);
     // Opening another project must not offer undo into the previous project.
     if (typeof deviceUndoRef !== "undefined" && deviceUndoRef.current) {
@@ -2373,6 +2413,23 @@ export default function App() {
     save: handleSaveProject,
     saveAs: handleSaveProjectAs,
   };
+  // Communicate dirty state to Electron for close/quit confirmation.
+  useEffect(() => {
+    if (!isElectron || isDeviceDatabaseWindow) return;
+    const signature = projectSignature(currentProjectState());
+    currentProjectSignatureRef.current = signature;
+    if (savedProjectSignatureRef.current == null || resetProjectSignatureRef.current) {
+      savedProjectSignatureRef.current = signature;
+      resetProjectSignatureRef.current = false;
+    }
+    const dirty = signature !== savedProjectSignatureRef.current;
+    setProjectDirty(dirty);
+    window.electronAPI?.setProjectDirty?.(dirty);
+  }, [isElectron, isDeviceDatabaseWindow, gateway, devices, extraGateways, form, editIdx,
+      importFam14Gateway, importFgw14Gateway, pct14DetectedFam14, pct14DetectedFgw14,
+      pct14GatewayBaseId, multiBusEnabled, busSystems, importBusId,
+      writeBusId, writeBusPort, writeBusPortManual, writeTargetGatewayKey]);
+
 
   useEffect(() => {
     const history = deviceUndoRef.current;
@@ -2447,6 +2504,12 @@ export default function App() {
       if (action === "open-project") projectActionsRef.current.open?.();
       if (action === "save-project") projectActionsRef.current.save?.();
       if (action === "save-project-as") projectActionsRef.current.saveAs?.();
+      if (action === "save-project-before-close") {
+        Promise.resolve(projectActionsRef.current.save?.()).then(
+          ok => window.electronAPI?.reportCloseSaveResult?.(ok === true),
+          () => window.electronAPI?.reportCloseSaveResult?.(false)
+        );
+      }
       // Explicit menu commands always target device history, independent of
       // keyboard focus (which may still be on a text field from an edit).
       if (action === "undo-devices") deviceUndoActionsRef.current.undo?.();
