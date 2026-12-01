@@ -3929,6 +3929,23 @@ export default function App() {
             {entry.platform==="light"&&<><div className="field"><label>RGBW</label><select value={entry.rgbw?"yes":"no"} onChange={e=>updateDeviceDbField("rgbw",e.target.value==="yes")}><option value="no">{language==="en"?"No":"Nein"}</option><option value="yes">{language==="en"?"Yes":"Ja"}</option></select></div><div className="field"><label>{language==="en"?"Dimming speed":"Dimmgeschwindigkeit"}</label><input type="number" min="0" value={entry.dimming_speed??0} onChange={e=>updateDeviceDbField("dimming_speed",Number(e.target.value))}/></div></>}
             {entry.platform==="sensor" && (entry.group==="Zähler" || String(entry.eep_out||entry.key||"").startsWith("A5-12-"))&&<div className="field"><label>{language==="en"?"Meter tariffs":"Zählertarife"}</label><input value={entry.meter_tariffs||""} onChange={e=>updateDeviceDbField("meter_tariffs",e.target.value)} placeholder="[1]"/></div>}
 
+            {fsm60bModeForDevice({ profile_key: entry.key }) > 0 && <>
+              <div className="field">
+                <label>{language==="en"?"Operating mode":"Betriebsart"}</label>
+                <select
+                  value={fsm60bModeForDevice({ profile_key: entry.key })}
+                  onChange={event => {
+                    const targetKey = FSM60B_MODE_PROFILES[Number(event.target.value)];
+                    const targetIndex = deviceDbEntriesRef.current.findIndex(item =>
+                      String(item.key || "").toUpperCase() === targetKey);
+                    // Each FSM60B mode is an independent database entry;
+                    // switch to that entry rather than mutating its key.
+                    if (targetIndex >= 0) setDeviceDbSelected(targetIndex);
+                  }}>
+                  {[1,2,3,4].map(mode=><option key={mode} value={mode}>{language==="en"?`Mode ${mode}`:`Betriebsart ${mode}`}</option>)}
+                </select>
+              </div>
+            </>}
             {String(entry.device_family||"").toUpperCase()==="F4USM61B"&&<>
               <div className="field"><label>{language==="en"?"Operating mode":"Betriebsart"}</label><select value={entry.operating_mode||1} onChange={e=>applyF4usmModePreset(e.target.value)}>{[1,2,3,4,5,6,7,8].map(mode=><option key={mode} value={mode}>{language==="en"?`Mode ${mode}`:`Modus ${mode}`}</option>)}</select></div>
               <div className="field"><label>{language==="en"?"Radio IDs":"Anzahl Funk-IDs"}</label><input type="number" min="1" max="2" value={entry.id_count||1} onChange={e=>updateDeviceDbField("id_count",Number(e.target.value)||1)}/></div>
