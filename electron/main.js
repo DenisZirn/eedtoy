@@ -132,7 +132,8 @@ function buildApplicationMenu() {
     {
       label: t('menu.edit'),
       submenu: [
-        { label: t('menu.undo'), role: 'undo' }, { label: t('menu.redo'), role: 'redo' }, { type: 'separator' },
+        { label: t('menu.undo'), accelerator: 'CmdOrCtrl+Z', click: () => sendMenuAction('undo-devices') },
+        { label: t('menu.redo'), accelerator: 'CmdOrCtrl+Shift+Z', click: () => sendMenuAction('redo-devices') }, { type: 'separator' },
         { label: t('menu.cut'), role: 'cut' }, { label: t('menu.copy'), role: 'copy' }, { label: t('menu.paste'), role: 'paste' },
         { label: t('menu.selectAll'), role: 'selectAll' }, { type: 'separator' },
         { label: t('menu.deviceDatabase'), click: () => createDeviceDatabaseWindow() }, { type: 'separator' },
