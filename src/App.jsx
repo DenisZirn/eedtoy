@@ -2277,7 +2277,7 @@ export default function App() {
     }
     setProjectFileName(result.fileName || projectFileName);
     acceptSavedProject(project);
-    markProjectSaved(project);
+    if (typeof markProjectSaved === "function") markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
     return true;
   };
@@ -2305,7 +2305,7 @@ export default function App() {
     setProjectFileName(result.fileName || `EEDTOY-${language === "en" ? "Project" : "Projekt"}.eedtoy`);
     setProjectFilePath(result.path || "");
     acceptSavedProject(project);
-    markProjectSaved(project);
+    if (typeof markProjectSaved === "function") markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
     return true;
   };
