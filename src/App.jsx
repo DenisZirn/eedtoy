@@ -2256,6 +2256,7 @@ export default function App() {
   const acceptSavedProject = (project) => {
     // Do not replace edits made while a native Save As dialog was open.
     setDevices(current => current === devices ? project.state.devices : current);
+    if (editIdx !== null) setForm(current => current === form ? project.state.form : current);
     setYaml(current => current === yaml ? project.state.yaml : current);
     setGeneratedGatewayBlocks(current => current === generatedGatewayBlocks ? project.state.generatedGatewayBlocks : current);
   };
