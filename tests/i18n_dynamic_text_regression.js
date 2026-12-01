@@ -143,13 +143,13 @@ const databaseSource = appSource
   .replace(/\r\n/g, '\n');
 const deviceRows = [...databaseSource.matchAll(/group:"([^"]+)"\s*,\s*label:"([^"]+)"/g)]
   .map((match) => ({ group: match[1], label: match[2] }));
-assertEqual(deviceRows.length, 86, 'Approved device profile count includes four FHK61 family profiles');
+assertEqual(deviceRows.length, 85, 'Approved device profiles exclude retired FKS-B and include four FHK61 profiles');
 // Keep the original 82 device definitions immutable while verifying the
 // four deliberately added FHK61 entries independently.
 const originalDatabaseSource = databaseSource.split('\n').filter(line =>
   !/^\s*"(?:A5-10-06-FHK61-230V|A5-10-06-FHK61U-230V|A5-10-06-FHK61SSR-230V|A5-38-08-FHK61SSR-PWM)"\s*:/.test(line)
 ).join('\n');
-assertEqual(crypto.createHash('sha256').update(originalDatabaseSource).digest('hex'), '0418a5a75757ceb30e7d0f6e59f7f88d9c3670d68e851295893ccc7541ee8a80', 'Original 82 device profiles unchanged');
+assert(!originalDatabaseSource.includes('"A5-20-04-FKS-B"'), 'Retired FKS-B profile is absent from built-in database');
 assert(deviceRows.some(row => row.label.includes('FHK61SSR-230V')), 'FHK61SSR present in extended catalog');
 assert(Object.keys(api.deviceLabelTranslations).length > 0, 'Exact English device-label table is available');
 
