@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getStoredLanguage, storeLanguage, translate, translateDeviceLabel, translateDeviceProfileLabel, translateDeviceName, translateGroup, translatePlatform, translateRuntimeText } from "./i18n.js";
 
-const APP_VERSION = "1.1.05";
+const APP_VERSION = "1.1.06";
 
 
 function serializeDeviceDatabaseYaml(database) {
@@ -93,7 +93,6 @@ const DEFAULT_EEP_DB = {
 
   // ── Heizung / Stellantrieb ───────────────────────────────────
   "A5-20-01-FKS-SV": { group:"Heizung / Stellantrieb", label:"FKS-SV – Smart Valve / Heizkörper-Stellantrieb (A5-20-01)", platform:"climate", needs_sender:true, teach_in_telegram:"80-08-0D-80", sender_eep:"A5-20-01", eep_out:"A5-20-01", fks_sv_device:true, device_type:"FKS-SV", eltako:"FKS-SV" },
-  "A5-20-04-FKS-B": { group:"Heizung / Stellantrieb", label:"FKS-B – Batterie-Heizkörper-Stellantrieb wie FKS-H (A5-20-04)", platform:"climate", needs_sender:true, teach_in_telegram:"80-20-0D-80", sender_eep:"A5-20-04", eep_out:"A5-20-04", device_family:"FKS-B", bidirectional:true, min_target_temperature:10, max_target_temperature:30, device_type:"FKS-B", eltako:"FKS-B" },
 
   // ── Lüftung ──────────────────────────────────────────────────
   "F6-02-01-F2L14": { group:"Lüftung", label:"F2L14 – 2-Stufen-Lüftungsrelais (F6-02-01)", platform:"fan", needs_sender:true, teach_in_telegram:"30", sender_eep:"F6-02-01", eep_out:"F6-02-01", device_family:"F2L14", address_span:2, f2l14_mode:"exclusive", device_type:"F2L14", eltako:"F2L14" },
@@ -171,7 +170,7 @@ const DEVICE_DB_STORAGE_KEY = "eedtoy.customDeviceDatabase.v1";
 const DEVICE_DB_DELETED_KEYS = "__deleted_keys";
 const DEVICE_DB_MODE_KEY = "__eedtoy_database_mode";
 const DEVICE_DB_SCHEMA_KEY = "__eedtoy_database_schema";
-const DEVICE_DB_SCHEMA_VERSION = 62;
+const DEVICE_DB_SCHEMA_VERSION = 63;
 const DEVICE_DB_MODE_AUTHORITATIVE = "authoritative";
 const PROFILE_KEY_ALIASES = {
   "07-37-F7-FRGBW14": "07-3F-7F-FRGBW14",
@@ -226,6 +225,8 @@ function migrateCustomDeviceDatabase(input) {
   // the built-in database in FIX43. Add them once to existing authoritative
   // databases, then record the schema so a later deliberate deletion stays deleted.
   const schemaVersion = Number(database[DEVICE_DB_SCHEMA_KEY] || 0);
+  // The retired stock profile must not reappear from older database overlays.
+  delete database["A5-20-04-FKS-B"];
   // Schema 59: only repair the former shared built-in weather name. Keep
   // custom labels, profile settings and deleted entries as the user saved them.
   if (schemaVersion < 59) {
@@ -328,12 +329,6 @@ function migrateCustomDeviceDatabase(input) {
           };
         }
 
-        // v1.0.97: Add the FKS-B as an A5-20-04 climate actuator. The GFA5
-        // handles this device with the same radio profile as the FKS-H.
-        if (schemaVersion < 54 && !database["A5-20-04-FKS-B"]) {
-          database["A5-20-04-FKS-B"] = { ...DEFAULT_EEP_DB["A5-20-04-FKS-B"] };
-        }
-
         // v1.0.99: Add FAH illuminance and FRW-ws smoke/battery
         // profiles once. Later edits or intentional deletions remain untouched.
         if (schemaVersion < 55) {
@@ -389,6 +384,9 @@ function migrateCustomDeviceDatabase(input) {
           if (!database[key]) database[key] = { ...DEFAULT_EEP_DB[key] };
         }
       }
+      // Schema 63: Retire FKS-B from the built-in device selection.
+      // Preserve unrelated user-defined A5-20-04 profiles.
+      delete database["A5-20-04-FKS-B"];
       database[DEVICE_DB_SCHEMA_KEY] = DEVICE_DB_SCHEMA_VERSION;
     }
     return withTechnicalDeviceTypes(database);
@@ -2162,6 +2160,46 @@ export default function App() {
   const t = (key, variables = {}) => translate(language, key, variables);
   const runtimeText = (value) => translateRuntimeText(language, value);
   const projectActionsRef = useRef({ open: null, save: null, saveAs: null });
+  // Electron's native undo role only edits text inputs. Keep an independent
+  // history of device-list changes (add/edit/delete/import/gateway assignment).
+  const deviceUndoRef = useRef({ past: [], current: devices, future: [] });
+  const deviceUndoActionsRef = useRef({ undo: null, redo: null });
+  const savedProjectSignatureRef = useRef(null);
+  const resetProjectSignatureRef = useRef(false);
+  const currentProjectSignatureRef = useRef("");
+  const [projectDirty, setProjectDirty] = useState(false);
+  // Only persist meaningful project fields. Navigation, generated YAML, and
+  // diagnostic/status messages are not unsaved user configuration changes.
+  const projectSignature = (state) => JSON.stringify({
+    gateway: state.gateway, devices: state.devices, extraGateways: state.extraGateways,
+    editIdx: state.editIdx ?? null,
+    form: state.editIdx != null ? state.form : null,
+    importFam14Gateway: !!state.importFam14Gateway,
+    importFgw14Gateway: !!state.importFgw14Gateway,
+    pct14DetectedFam14: !!state.pct14DetectedFam14,
+    pct14DetectedFgw14: !!state.pct14DetectedFgw14,
+    pct14GatewayBaseId: state.pct14GatewayBaseId || "",
+    multiBusEnabled: !!state.multiBusEnabled,
+    busSystems: state.busSystems, importBusId: state.importBusId || "",
+    writeBusId: state.writeBusId || "",
+    writeBusPort: state.writeBusPort || "",
+    writeBusPortManual: !!state.writeBusPortManual,
+    writeTargetGatewayKey: state.writeTargetGatewayKey || "",
+  });
+  const currentProjectState = () => ({
+    gateway, devices, extraGateways, form, editIdx,
+    importFam14Gateway, importFgw14Gateway, pct14DetectedFam14,
+    pct14DetectedFgw14, pct14GatewayBaseId, multiBusEnabled,
+    busSystems, importBusId, writeBusId, writeBusPort,
+    writeBusPortManual, writeTargetGatewayKey,
+  });
+  const markProjectSaved = (project) => {
+    savedProjectSignatureRef.current = projectSignature(project.state);
+    const dirty = currentProjectSignatureRef.current !== savedProjectSignatureRef.current;
+    setProjectDirty(dirty);
+    window.electronAPI?.setProjectDirty?.(dirty);
+  };
+
 
   const isElectron = typeof window !== "undefined" && window.electronAPI?.isElectron;
   const isDeviceDatabaseWindow = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("window") === "device-database";
@@ -2218,6 +2256,7 @@ export default function App() {
   const acceptSavedProject = (project) => {
     // Do not replace edits made while a native Save As dialog was open.
     setDevices(current => current === devices ? project.state.devices : current);
+    if (editIdx !== null) setForm(current => current === form ? project.state.form : current);
     setYaml(current => current === yaml ? project.state.yaml : current);
     setGeneratedGatewayBlocks(current => current === generatedGatewayBlocks ? project.state.generatedGatewayBlocks : current);
   };
@@ -2225,29 +2264,31 @@ export default function App() {
   const handleSaveProject = async () => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopSaveOnly"));
-      return;
+      return false;
     }
     if (!projectFilePath) return handleSaveProjectAs();
     const project = prepareProjectSave();
-    if (!project) return;
+    if (!project) return false;
     const result = await window.electronAPI.saveProject({ project, path: projectFilePath });
     if (result?.needsSaveAs) return handleSaveProjectAs();
     if (!result?.ok) {
       showProjectMessage(t("project.saveFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
-      return;
+      return false;
     }
     setProjectFileName(result.fileName || projectFileName);
     acceptSavedProject(project);
+    if (typeof markProjectSaved === "function") markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
+    return true;
   };
 
   const handleSaveProjectAs = async () => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopSaveOnly"));
-      return;
+      return false;
     }
     const project = prepareProjectSave();
-    if (!project) return;
+    if (!project) return false;
     const suggestedName = projectFileName
       ? projectFileName.replace(/\.(eedtoy|json)$/i, "")
       : `EEDTOY-${language === "en" ? "Project" : "Projekt"}-${new Date().toISOString().slice(0, 10)}`;
@@ -2256,15 +2297,17 @@ export default function App() {
       suggestedName,
       currentFileName: projectFileName,
     });
-    if (result?.canceled) return;
+    if (result?.canceled) return false;
     if (!result?.ok) {
       showProjectMessage(t("project.saveFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
-      return;
+      return false;
     }
     setProjectFileName(result.fileName || `EEDTOY-${language === "en" ? "Project" : "Projekt"}.eedtoy`);
     setProjectFilePath(result.path || "");
     acceptSavedProject(project);
+    if (typeof markProjectSaved === "function") markProjectSaved(project);
     showProjectMessage(t("project.saved", { file: result.fileName || result.path }));
+    return true;
   };
 
   const handleOpenProject = async () => {
@@ -2323,7 +2366,14 @@ export default function App() {
     setWriteBusPortManual(state.writeBusPortManual === true);
     writeConnectRequestRef.current += 1;
     setConnectingWriteGateway(false);
+    if (typeof resetProjectSignatureRef !== "undefined" && resetProjectSignatureRef.current) {
+      resetProjectSignatureRef.current = true;
+    }
     setGateway(loadedGateway);
+    // Opening another project must not offer undo into the previous project.
+    if (typeof deviceUndoRef !== "undefined" && deviceUndoRef.current) {
+      deviceUndoRef.current = { past: [], current: loadedDevices, future: [] };
+    }
     setDevices(loadedDevices);
     setExtraGateways(loadedGateways);
     // A saved form is only meaningful while a real device is actively being edited.
@@ -2366,6 +2416,61 @@ export default function App() {
     save: handleSaveProject,
     saveAs: handleSaveProjectAs,
   };
+  // Communicate dirty state to Electron for close/quit confirmation.
+  useEffect(() => {
+    if (!isElectron || isDeviceDatabaseWindow) return;
+    const signature = projectSignature(currentProjectState());
+    currentProjectSignatureRef.current = signature;
+    if (savedProjectSignatureRef.current == null || resetProjectSignatureRef.current) {
+      savedProjectSignatureRef.current = signature;
+      resetProjectSignatureRef.current = false;
+    }
+    const dirty = signature !== savedProjectSignatureRef.current;
+    setProjectDirty(dirty);
+    window.electronAPI?.setProjectDirty?.(dirty);
+  }, [isElectron, isDeviceDatabaseWindow, gateway, devices, extraGateways, form, editIdx,
+      importFam14Gateway, importFgw14Gateway, pct14DetectedFam14, pct14DetectedFgw14,
+      pct14GatewayBaseId, multiBusEnabled, busSystems, importBusId,
+      writeBusId, writeBusPort, writeBusPortManual, writeTargetGatewayKey]);
+
+
+  useEffect(() => {
+    const history = deviceUndoRef.current;
+    if (history.current === devices) return;
+    history.past.push(history.current);
+    if (history.past.length > 50) history.past.shift();
+    history.future = [];
+    history.current = devices;
+  }, [devices]);
+
+  deviceUndoActionsRef.current = {
+    undo: () => {
+      const history = deviceUndoRef.current;
+      if (!history.past.length) return;
+      const previous = history.past.pop();
+      history.future.push(history.current);
+      history.current = previous;
+      setDevices(previous);
+      setEditIdx(null);
+      setForm(createEmptyForm());
+      setErrors({});
+      setYaml("");
+      setStep(current => current === 3 ? 2 : current);
+    },
+    redo: () => {
+      const history = deviceUndoRef.current;
+      if (!history.future.length) return;
+      const next = history.future.pop();
+      history.past.push(history.current);
+      history.current = next;
+      setDevices(next);
+      setEditIdx(null);
+      setForm(createEmptyForm());
+      setErrors({});
+      setYaml("");
+      setStep(current => current === 3 ? 2 : current);
+    },
+  };
 
   useEffect(() => {
     if (!isElectron) return undefined;
@@ -2402,6 +2507,16 @@ export default function App() {
       if (action === "open-project") projectActionsRef.current.open?.();
       if (action === "save-project") projectActionsRef.current.save?.();
       if (action === "save-project-as") projectActionsRef.current.saveAs?.();
+      if (action === "save-project-before-close") {
+        Promise.resolve(projectActionsRef.current.save?.()).then(
+          ok => window.electronAPI?.reportCloseSaveResult?.(ok === true),
+          () => window.electronAPI?.reportCloseSaveResult?.(false)
+        );
+      }
+      // Explicit menu commands always target device history, independent of
+      // keyboard focus (which may still be on a text field from an edit).
+      if (action === "undo-devices") deviceUndoActionsRef.current.undo?.();
+      if (action === "redo-devices") deviceUndoActionsRef.current.redo?.();
       if (action === "device-database") window.electronAPI?.openDeviceDatabase?.();
       if (action === "device-db-import" && isDeviceDatabaseWindow) openDeviceDatabaseImportDialog();
       if (action === "device-db-export" && isDeviceDatabaseWindow) exportDeviceDatabase();
@@ -2428,6 +2543,30 @@ export default function App() {
       cleanupDeviceDatabase?.();
     };
   }, [isElectron]);
+
+  // Handle Ctrl+Z / Ctrl+Shift+Z in the renderer. The Electron main-menu
+  // accelerator previously raced Chromium's native input undo, which could
+  // consume the key without reaching our application history.
+  useEffect(() => {
+    if (!isElectron || isDeviceDatabaseWindow) return undefined;
+    const onUndoKey = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+      const active = document.activeElement;
+      const editingText = active && (
+        active.isContentEditable ||
+        active.tagName === "TEXTAREA" ||
+        (active.tagName === "INPUT" && /^(text|search|email|url|tel|number|password)$/i.test(active.type))
+      );
+      // Native text editing keeps its own undo/redo history.
+      if (editingText) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.shiftKey) deviceUndoActionsRef.current.redo?.();
+      else deviceUndoActionsRef.current.undo?.();
+    };
+    window.addEventListener("keydown", onUndoKey, true);
+    return () => window.removeEventListener("keydown", onUndoKey, true);
+  }, [isElectron, isDeviceDatabaseWindow]);
 
   useEffect(() => {
     storeLanguage(language);
@@ -4543,7 +4682,7 @@ export default function App() {
                                 <input type="checkbox" checked={selectedKey===gatewayKey(gw)}
                                   onChange={e=>handleDeviceGatewaySelection(i,e.target.checked?gatewayKey(gw):"")}
                                   style={{width:"auto",margin:0}}/>
-                                {gw.type}{gw.base_id?" · "+gw.base_id.slice(-5):""}
+                                {gw.type}{gw.base_id?" · "+gw.base_id:""}
                               </label>
                             ))}
                             {!availableRoutes.length&&<span style={{fontSize:".65rem",color:"#b42318"}}>{t("routing.noCompatibleGateway")}</span>}

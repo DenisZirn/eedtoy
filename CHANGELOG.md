@@ -1,3 +1,11 @@
+## 1.1.06
+
+- Geräteänderungen per Strg+Z / Strg+Umschalt+Z sowie Bearbeiten → Rückgängig / Wiederholen; Historie für Geräteliste und Gateway-Zuordnung.
+- Warnung bei ungespeicherten Projektänderungen beim Schließen: Speichern, Nicht speichern oder Abbrechen.
+- Vollständige Gateway-Base-ID in der Geräteübersicht.
+- FKS-B aus integrierter Gerätedatenbank und älteren gespeicherten Gerätekatalogen entfernt; FKS-SV bleibt erhalten.
+- Regressionstests und Windows-Installer-Prüfung aktualisiert.
+
 ## 1.1.05
 
 - FRGBW14: hardwarebestätigte Korrektur der PCT14-Speicheradressierung: FG1/Eintrag 1 = Zeile 12, FG3/Eintrag 5 = Zeile 16; Funktion 81 mit RGBW-Vierkanalmaske. Fremde Sender-IDs und Konfigurationszeilen werden geschützt.

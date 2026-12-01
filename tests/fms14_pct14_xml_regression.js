@@ -132,10 +132,10 @@ const intentionallyDeleted = api.migrateCustomDeviceDatabase({
   'DUMMY': { label: 'Benutzerprofil' },
 });
 assert(!intentionallyDeleted['M5-38-08-FMS14'], 'A later intentional FMS14 deletion remains deleted');
-assert(Boolean(intentionallyDeleted['A5-20-04-FKS-B']), 'Existing schema-53 databases receive the FKS-B profile once');
+assert(!intentionallyDeleted['A5-20-04-FKS-B'], 'Older device databases no longer restore retired FKS-B');
 assert(Boolean(intentionallyDeleted['A5-06-01-FAH']), 'Existing schema-53 databases receive the FAH profile once');
 assert(Boolean(intentionallyDeleted['F6-02-01-FRW-WS']), 'Existing schema-53 databases receive the FRW-ws profile once');
 assert(Boolean(intentionallyDeleted['F6-02-01-F2L14']), 'Existing schema-53 databases receive the F2L14 profile once');
-assert(intentionallyDeleted.__eedtoy_database_schema === 62, 'Migration advances the device database to schema 62');
+assert(intentionallyDeleted.__eedtoy_database_schema === 63, 'Migration advances the device database to schema 63');
 
 console.log('All FMS14 PCT14/XML regression tests passed.');

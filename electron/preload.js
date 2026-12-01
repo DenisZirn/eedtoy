@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openProject: () => ipcRenderer.invoke('open-project'),
   openDecentralizedTeachInHelp: (model = '') => ipcRenderer.invoke('open-decentralized-teach-in-help', String(model || '')),
   saveProject: (payload) => ipcRenderer.invoke('save-project', payload),
+  setProjectDirty: (dirty) => ipcRenderer.send('project-dirty-changed', dirty === true),
+  reportCloseSaveResult: (ok) => ipcRenderer.send('project-save-before-close-result', ok === true),
   getLanguage: () => ipcRenderer.invoke('get-language'),
   setLanguage: (language) => ipcRenderer.invoke('set-language', language),
   onMenuAction: (callback) => { const listener = (_event, action) => callback(action); ipcRenderer.on('menu-action', listener); return () => ipcRenderer.removeListener('menu-action', listener); },

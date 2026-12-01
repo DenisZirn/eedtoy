@@ -30,6 +30,10 @@ let mainWindow = null;
 let deviceDatabaseWindow = null;
 let decentralizedTeachInWindow = null;
 let currentLanguage = 'de';
+let projectDirty = false;
+let allowMainWindowClose = false;
+let closePromptActive = false;
+let saveBeforeClosePending = false;
 
 function t(key, variables = {}) {
   return mainText(currentLanguage, key, variables);
@@ -132,7 +136,8 @@ function buildApplicationMenu() {
     {
       label: t('menu.edit'),
       submenu: [
-        { label: t('menu.undo'), role: 'undo' }, { label: t('menu.redo'), role: 'redo' }, { type: 'separator' },
+        { label: t('menu.undo'), accelerator: 'CmdOrCtrl+Z', registerAccelerator: false, click: () => sendMenuAction('undo-devices') },
+        { label: t('menu.redo'), accelerator: 'CmdOrCtrl+Shift+Z', registerAccelerator: false, click: () => sendMenuAction('redo-devices') }, { type: 'separator' },
         { label: t('menu.cut'), role: 'cut' }, { label: t('menu.copy'), role: 'copy' }, { label: t('menu.paste'), role: 'paste' },
         { label: t('menu.selectAll'), role: 'selectAll' }, { type: 'separator' },
         { label: t('menu.deviceDatabase'), click: () => createDeviceDatabaseWindow() }, { type: 'separator' },
@@ -519,6 +524,56 @@ function attachNativeEditContextMenu(win) {
   });
 }
 
+async function confirmCloseUnsavedProject(win) {
+  if (closePromptActive || !win || win.isDestroyed()) return;
+  closePromptActive = true;
+  try {
+    const response = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: currentLanguage === 'en' ? 'Unsaved project changes' : 'Ungespeicherte Projektänderungen',
+      message: currentLanguage === 'en'
+        ? 'The current project contains unsaved changes.'
+        : 'Das aktuelle Projekt enthält ungespeicherte Änderungen.',
+      detail: currentLanguage === 'en'
+        ? 'Would you like to save your changes before closing EEDTOY?'
+        : 'Möchtest du die Änderungen vor dem Beenden von EEDTOY speichern?',
+      buttons: currentLanguage === 'en'
+        ? ['Save', 'Discard changes', 'Cancel']
+        : ['Speichern', 'Nicht speichern', 'Abbrechen'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    });
+    if (win.isDestroyed()) return;
+    if (response.response === 1) {
+      allowMainWindowClose = true;
+      win.close();
+    } else if (response.response === 0) {
+      saveBeforeClosePending = true;
+      sendMenuAction('save-project-before-close', win);
+    }
+    // Cancel deliberately leaves the window and project untouched.
+  } finally {
+    closePromptActive = false;
+  }
+}
+
+ipcMain.on('project-dirty-changed', (event, dirty) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    projectDirty = dirty === true;
+  }
+});
+ipcMain.on('project-save-before-close-result', (event, saved) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || !saveBeforeClosePending) return;
+  saveBeforeClosePending = false;
+  if (saved === true) {
+    projectDirty = false;
+    allowMainWindowClose = true;
+    mainWindow.close();
+  }
+  // Cancelled Save As / invalid project / failed write: remain open.
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1100, height: 850, minWidth: 800, minHeight: 600,
@@ -531,7 +586,19 @@ function createWindow() {
     backgroundColor: '#080d18',
   });
   mainWindow = win;
-  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  projectDirty = false;
+  allowMainWindowClose = false;
+  win.on('close', event => {
+    if (allowMainWindowClose || !projectDirty) return;
+    event.preventDefault();
+    void confirmCloseUnsavedProject(win);
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+    saveBeforeClosePending = false;
+    projectDirty = false;
+    allowMainWindowClose = false;
+  });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 
   attachNativeEditContextMenu(win);
