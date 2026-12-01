@@ -2162,6 +2162,11 @@ export default function App() {
   const t = (key, variables = {}) => translate(language, key, variables);
   const runtimeText = (value) => translateRuntimeText(language, value);
   const projectActionsRef = useRef({ open: null, save: null, saveAs: null });
+  // Electron's native undo role only edits text inputs. Keep an independent
+  // history of device-list changes (add/edit/delete/import/gateway assignment).
+  const deviceUndoRef = useRef({ past: [], current: devices, future: [], skip: false });
+  const deviceUndoActionsRef = useRef({ undo: null, redo: null });
+
 
   const isElectron = typeof window !== "undefined" && window.electronAPI?.isElectron;
   const isDeviceDatabaseWindow = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("window") === "device-database";
@@ -2324,6 +2329,8 @@ export default function App() {
     writeConnectRequestRef.current += 1;
     setConnectingWriteGateway(false);
     setGateway(loadedGateway);
+    // Opening another project must not offer undo into the previous project.
+    deviceUndoRef.current = { past: [], current: loadedDevices, future: [], skip: true };
     setDevices(loadedDevices);
     setExtraGateways(loadedGateways);
     // A saved form is only meaningful while a real device is actively being edited.
@@ -2368,6 +2375,50 @@ export default function App() {
   };
 
   useEffect(() => {
+    const history = deviceUndoRef.current;
+    if (history.current === devices) return;
+    if (history.skip) {
+      history.skip = false;
+    } else {
+      history.past.push(history.current);
+      if (history.past.length > 50) history.past.shift();
+      history.future = [];
+    }
+    history.current = devices;
+  }, [devices]);
+
+  deviceUndoActionsRef.current = {
+    undo: () => {
+      const history = deviceUndoRef.current;
+      if (!history.past.length) return;
+      const previous = history.past.pop();
+      history.future.push(history.current);
+      history.current = previous;
+      history.skip = true;
+      setDevices(previous);
+      setEditIdx(null);
+      setForm(createEmptyForm());
+      setErrors({});
+      setYaml("");
+      setStep(current => current === 3 ? 2 : current);
+    },
+    redo: () => {
+      const history = deviceUndoRef.current;
+      if (!history.future.length) return;
+      const next = history.future.pop();
+      history.past.push(history.current);
+      history.current = next;
+      history.skip = true;
+      setDevices(next);
+      setEditIdx(null);
+      setForm(createEmptyForm());
+      setErrors({});
+      setYaml("");
+      setStep(current => current === 3 ? 2 : current);
+    },
+  };
+
+  useEffect(() => {
     if (!isElectron) return undefined;
     let disposed = false;
 
@@ -2402,6 +2453,8 @@ export default function App() {
       if (action === "open-project") projectActionsRef.current.open?.();
       if (action === "save-project") projectActionsRef.current.save?.();
       if (action === "save-project-as") projectActionsRef.current.saveAs?.();
+      if (action === "undo-devices") deviceUndoActionsRef.current.undo?.();
+      if (action === "redo-devices") deviceUndoActionsRef.current.redo?.();
       if (action === "device-database") window.electronAPI?.openDeviceDatabase?.();
       if (action === "device-db-import" && isDeviceDatabaseWindow) openDeviceDatabaseImportDialog();
       if (action === "device-db-export" && isDeviceDatabaseWindow) exportDeviceDatabase();
@@ -4543,7 +4596,7 @@ export default function App() {
                                 <input type="checkbox" checked={selectedKey===gatewayKey(gw)}
                                   onChange={e=>handleDeviceGatewaySelection(i,e.target.checked?gatewayKey(gw):"")}
                                   style={{width:"auto",margin:0}}/>
-                                {gw.type}{gw.base_id?" · "+gw.base_id.slice(-5):""}
+                                {gw.type}{gw.base_id?" · "+gw.base_id:""}
                               </label>
                             ))}
                             {!availableRoutes.length&&<span style={{fontSize:".65rem",color:"#b42318"}}>{t("routing.noCompatibleGateway")}</span>}
