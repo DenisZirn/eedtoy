@@ -1,26 +1,23 @@
-# EEDTOY v1.1.05
+# EEDTOY v1.1.06
 
-*Mehr Komfort beim Einlernen und eine zuverlässigere Gerätezuordnung.*
+*Mehr Sicherheit für deine Projekte und eine übersichtlichere Geräteverwaltung.*
 
 ## Neu
 
-- **Automatische Updateprüfung:** EEDTOY sucht beim Start nach neuen Versionen und zeigt verfügbare Updates an. Auf Wunsch kannst du die neue Version direkt herunterladen und den Installer starten. Eine manuelle Prüfung ist jederzeit unter **Hilfe → Nach Updates suchen** möglich.
-- **Einlernhilfe für Funkaktoren:** Schritt-für-Schritt-Anleitungen für viele Geräte der 61er- und 62er-Serie – direkt über das Hilfe-Menü oder das jeweilige Gerät.
-- **Licht oder Schalter:** Bei geeigneten Schaltaktoren kannst du auswählen, wie sie in Home Assistant erscheinen. Dimmer bleiben automatisch als Licht eingerichtet.
-- **FTR-Raumregler:** Wähle dein tatsächliches Gerätemodell aus. EEDTOY übernimmt die richtige Bezeichnung in die Home-Assistant-Konfiguration.
+- **Warnung bei ungespeicherten Änderungen:** Beim Schließen von EEDTOY kannst du dein Projekt speichern, Änderungen verwerfen oder das Beenden abbrechen.
+- **Rückgängig und Wiederholen:** Geräteänderungen lassen sich über **Bearbeiten** oder mit **Strg+Z** und **Strg+Umschalt+Z** schrittweise zurücknehmen.
 
 ## Verbessert
 
-- **FRGBW14:** Die Zuordnung für die RGBW-Steuerung funktioniert jetzt zuverlässig.
-- **Heizungsaktoren:** Verbesserte Einrichtung der Temperatur- und Betriebsartensteuerung, auch bei mehreren Heizkanälen.
-- **Mehr Sicherheit beim Schreiben:** Bestehende Gerätezuordnungen werden geschützt, Änderungen müssen bewusst übertragen werden und Fehler lassen sich über die Schreibdiagnose leichter nachvollziehen.
-- **Stabilität:** Weitere Verbesserungen beim Schreiben und bei der Kommunikation mit Busaktoren.
+- **Vollständige Gateway-ID:** In der Geräteübersicht wird jetzt die komplette Base-ID angezeigt, damit du mehrere Gateways leichter unterscheiden kannst.
+- **Geräteliste bereinigt:** Der FKS-B wurde aus der Geräteauswahl entfernt. Der FKS-SV bleibt verfügbar.
+- **Projektverwaltung:** Rückgängig und Speichern arbeiten zuverlässiger zusammen.
 
 ## Installation
 
-**Windows:** `EEDTOY-Setup-1.1.05.exe` herunterladen und installieren. Die benötigten Komponenten sind bereits enthalten.
+**Windows:** `EEDTOY-Setup-1.1.06.exe` herunterladen und installieren. Die benötigten Komponenten sind bereits enthalten.
 
-Bestehende EEDTOY-Projekte können weiterverwendet werden. Vor Änderungen an Busaktoren empfehlen wir eine Sicherung der PCT14-Konfiguration.
+Bestehende EEDTOY-Projekte können weiterverwendet werden. Vor Änderungen an Busaktoren empfehlen wir weiterhin eine Sicherung der PCT14-Konfiguration.
 
 ---
 
