@@ -233,8 +233,12 @@ function showUpdateDownloadProgress(expectedSize) {
   });
   let ready = false;
   let latest = { phase: 'download', received: 0, total: expectedSize, percent: 0 };
+  let published = null;
   const publish = () => {
-    if (ready && !win.isDestroyed()) win.webContents.send('update-download-progress', latest);
+    if (!ready || win.isDestroyed()) return;
+    if (published?.percent === latest.percent && published?.phase === latest.phase) return;
+    published = latest;
+    win.webContents.send('update-download-progress', latest);
   };
   win.webContents.once('did-finish-load', () => {
     ready = true;
