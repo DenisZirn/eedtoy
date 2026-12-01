@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLanguage: () => ipcRenderer.invoke('get-language'),
   setLanguage: (language) => ipcRenderer.invoke('set-language', language),
   onMenuAction: (callback) => { const listener = (_event, action) => callback(action); ipcRenderer.on('menu-action', listener); return () => ipcRenderer.removeListener('menu-action', listener); },
+  onUpdateDownloadProgress: (callback) => { const listener = (_event, progress) => callback(progress); ipcRenderer.on('update-download-progress', listener); return () => ipcRenderer.removeListener('update-download-progress', listener); },
   openDeviceDatabase: () => ipcRenderer.send('open-device-database'),
   closeDeviceDatabase: () => ipcRenderer.send('close-device-database'),
   loadDeviceDatabase: () => ipcRenderer.invoke('load-device-database'),
