@@ -40,7 +40,7 @@ vm.runInContext(helperSource, context, { filename: 'src/App.helpers.jsx' });
 const api = context.__api;
 
 assert(api.APP_VERSION === '1.1.05', 'Application version is 1.1.05');
-assert(Object.keys(api.EEP_DB).length === 86, 'Approved device profile count is 86, including FHK61 variants');
+assert(Object.keys(api.EEP_DB).length === 85, 'Approved device profiles exclude FKS-B and include FHK61 variants');
 
 const fhk61Models = ['FHK61-230V','FHK61U-230V','FHK61SSR-230V'];
 for (const model of fhk61Models) {
