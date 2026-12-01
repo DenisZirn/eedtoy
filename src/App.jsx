@@ -150,10 +150,10 @@ const DEFAULT_EEP_DB = {
   "G5-3F-7F-FJ62NP-230V": { group:"Jalousie / Rollladen", label:"FJ62NP-230V – Jalousie / Rollladen (G5-3F-7F)", platform:"cover", needs_sender:true, teach_in_telegram:"FF-F8-0D-80", sender_eep:"H5-3F-7F", eep_out:"G5-3F-7F", device_classes:["shutter","blind","awning","curtain"], default_dc:"shutter", device_type:"FJ62NP-230V", eltako:"FJ62NP-230V" },
 
   // ── Funk-Modul ────────────────────────────────────────────────
-  "F6-02-01-FSM60B-BA1": { group:"Funk-Modul", label:"FSM60B Betriebsart 1 (F6-02-01)", platform:"binary_sensor", eep_out:"F6-02-01", device_type:"FSM60B", eltako:"FSM60B Betriebsart 1" },
-  "F6-02-01-FSM60B-BA2": { group:"Funk-Modul", label:"FSM60B Betriebsart 2 (F6-02-01)", platform:"binary_sensor", eep_out:"F6-02-01", device_type:"FSM60B", eltako:"FSM60B Betriebsart 2" },
-  "A5-30-03-FSM60B-BA3": { group:"Funk-Modul", label:"FSM60B Betriebsart 3 (A5-30-03)", platform:"binary_sensor", eep_out:"A5-30-03", device_classes:["moisture"], default_dc:"moisture", device_type:"FSM60B", eltako:"FSM60B Betriebsart 3" },
-  "A5-30-01-FSM60B-BA4": { group:"Funk-Modul", label:"FSM60B Betriebsart 4 (A5-30-01)", platform:"switch", eep_out:"A5-30-01", device_type:"FSM60B", eltako:"FSM60B Betriebsart 4" },
+  "F6-02-01-FSM60B-BA1": { group:"Funk-Modul", label:"FSM60B Betriebsart 1 (F6-02-01)", platform:"binary_sensor", eep_out:"F6-02-01", device_type:"FSM60B", device_family:"FSM60B", operating_mode:1, eltako:"FSM60B Betriebsart 1" },
+  "F6-02-01-FSM60B-BA2": { group:"Funk-Modul", label:"FSM60B Betriebsart 2 (F6-02-01)", platform:"binary_sensor", eep_out:"F6-02-01", device_type:"FSM60B", device_family:"FSM60B", operating_mode:2, eltako:"FSM60B Betriebsart 2" },
+  "A5-30-03-FSM60B-BA3": { group:"Funk-Modul", label:"FSM60B Betriebsart 3 (A5-30-03)", platform:"binary_sensor", eep_out:"A5-30-03", device_classes:["moisture"], default_dc:"moisture", device_type:"FSM60B", device_family:"FSM60B", operating_mode:3, eltako:"FSM60B Betriebsart 3" },
+  "A5-30-01-FSM60B-BA4": { group:"Funk-Modul", label:"FSM60B Betriebsart 4 (A5-30-01)", platform:"switch", eep_out:"A5-30-01", device_type:"FSM60B", device_family:"FSM60B", operating_mode:4, eltako:"FSM60B Betriebsart 4" },
 
   // ── F4USM61B Universal-Sendemodul ────────────────────────────
   "F6-02-01-F4USM61B-M1": { group:"Funk-Modul", label:"F4USM61B – Modus 1: 4-fach-Taster (F6-02-01)", platform:"binary_sensor", eep_out:"F6-02-01", device_type:"F4USM61B", eltako:"F4USM61B Modus 1", device_family:"F4USM61B", operating_mode:1, battery_status:true, battery_eep:"A5-07-01", id_count:1, channels:1, invert:false },
@@ -165,6 +165,22 @@ const DEFAULT_EEP_DB = {
   "D5-00-01-F4USM61B-M7": { group:"Funk-Modul", label:"F4USM61B – Modus 7: Fenster-/Türkontakt invertiert (D5-00-01)", platform:"binary_sensor", eep_out:"D5-00-01", device_classes:["window","door","opening"], default_dc:"window", device_type:"F4USM61B", eltako:"F4USM61B Modus 7", device_family:"F4USM61B", operating_mode:7, battery_status:true, battery_eep:"A5-07-01", id_count:2, channels:2, invert:true },
   "A5-07-01-F4USM61B-M8": { group:"Funk-Modul", label:"F4USM61B – Modus 8: 2 × Bewegungsmelder (A5-07-01)", platform:"binary_sensor", eep_out:"A5-07-01", device_classes:["motion","occupancy"], default_dc:"motion", device_type:"F4USM61B", eltako:"F4USM61B Modus 8", device_family:"F4USM61B", operating_mode:8, id_count:2, channels:2, invert:false },
 };
+
+// The selected FSM60B EEP profile fixes the physical operating mode.
+// This also recovers the mode from older user databases without metadata.
+const FSM60B_MODE_PROFILES = {
+  1: "F6-02-01-FSM60B-BA1",
+  2: "F6-02-01-FSM60B-BA2",
+  3: "A5-30-03-FSM60B-BA3",
+  4: "A5-30-01-FSM60B-BA4",
+};
+function fsm60bModeForDevice(device) {
+  const key = String(device?.profile_key || device?.eep || "").toUpperCase();
+  for (const [mode, profileKey] of Object.entries(FSM60B_MODE_PROFILES)) {
+    if (key === profileKey) return Number(mode);
+  }
+  return 0;
+}
 
 const DEVICE_DB_STORAGE_KEY = "eedtoy.customDeviceDatabase.v1";
 const DEVICE_DB_DELETED_KEYS = "__deleted_keys";
@@ -1256,6 +1272,8 @@ function generateYaml(gateway, devices, extraGateways = [], pct14BaseId = "", la
         if (deviceFamily === "FSR71NP-4X-230V" || deviceFamily === "FSR71-4X-230V") {
           if (d.channel) out += `        channel: ${Number(d.channel)}\n`;
         }
+        const fsmMode = fsm60bModeForDevice(d);
+        if (fsmMode) out += `        operating_mode: ${fsmMode}\n`;
         if (deviceFamily === "F4USM61B") {
           const operatingMode = Number(d.operating_mode || p.operating_mode || 0);
           if (operatingMode) out += `        operating_mode: ${operatingMode}\n`;
@@ -2849,9 +2867,10 @@ export default function App() {
     const p = profileFor(eep);
     const family = String(p.device_family || "").toUpperCase();
     const isF4usm = family === "F4USM61B";
+    const isFsm60b = fsm60bModeForDevice({ eep }) > 0;
     const isFts14em = family === "FTS14EM";
     const isFwg14ms = family === "FWG14MS";
-    const operatingMode = isF4usm ? Number(p.operating_mode || 0) : (isFts14em ? String(p.operating_mode || "UT").toUpperCase() : 0);
+    const operatingMode = isFsm60b ? fsm60bModeForDevice({ eep }) : (isF4usm ? Number(p.operating_mode || 0) : (isFts14em ? String(p.operating_mode || "UT").toUpperCase() : 0));
     setForm(f => ({
       ...f,
       eep,
@@ -2866,7 +2885,7 @@ export default function App() {
       sender_id: p.needs_sender ? (f.sender_id || autoSenderIdForGateway(gateway, devices)) : "",
       // Snapshot all F4USM61B mode metadata into the device form. This avoids
       // stale values (for example operating_mode 6) surviving a profile change.
-      device_family: isF4usm ? "F4USM61B" : (isFts14em ? "FTS14EM" : (isFwg14ms ? "FWG14MS" : "")),
+      device_family: isFsm60b ? "FSM60B" : (isF4usm ? "F4USM61B" : (isFts14em ? "FTS14EM" : (isFwg14ms ? "FWG14MS" : ""))),
       operating_mode: operatingMode,
       id_range: isFts14em ? (f.id_range || "1") : "1",
       dev_id: isFts14em
@@ -2949,11 +2968,14 @@ export default function App() {
     const autoSender = profile.needs_sender ? autoSenderIdForGateway(gateway, devices) : "";
     const selectedFamily = String(profile.device_family || "").toUpperCase();
     const isF4usmProfile = selectedFamily === "F4USM61B";
+    const isFsm60bProfile = fsm60bModeForDevice(form) > 0;
     const isFts14emProfile = selectedFamily === "FTS14EM";
     const isFwg14msProfile = selectedFamily === "FWG14MS";
-    const selectedOperatingMode = isF4usmProfile
-      ? Number(profile.operating_mode || form.operating_mode || 0)
-      : (isFts14emProfile ? String(profile.operating_mode || form.operating_mode || "UT").toUpperCase() : 0);
+    const selectedOperatingMode = isFsm60bProfile
+      ? fsm60bModeForDevice(form)
+      : (isF4usmProfile
+        ? Number(profile.operating_mode || form.operating_mode || 0)
+        : (isFts14emProfile ? String(profile.operating_mode || form.operating_mode || "UT").toUpperCase() : 0));
     const entry = {
       ...form,
       profile_key: form.eep,
@@ -2969,7 +2991,7 @@ export default function App() {
       model: profile.eltako || form.model || "",
       eltako: profile.eltako || form.eltako || "",
       dev_id: isFwg14msProfile ? fwg14msBaseIdForRange(form.fwg14ms_id_range || "1") : form.dev_id,
-      device_family: isF4usmProfile ? "F4USM61B" : (isFts14emProfile ? "FTS14EM" : (isFwg14msProfile ? "FWG14MS" : (form.device_family || ""))),
+      device_family: isFsm60bProfile ? "FSM60B" : (isF4usmProfile ? "F4USM61B" : (isFts14emProfile ? "FTS14EM" : (isFwg14msProfile ? "FWG14MS" : (form.device_family || "")))),
       operating_mode: selectedOperatingMode,
       id_range: isFts14emProfile ? String(form.id_range || fts14emRangeForBaseId(form.dev_id) || "1") : form.id_range,
       fwg14ms_id_range: isFwg14msProfile ? String(form.fwg14ms_id_range || "1") : form.fwg14ms_id_range,
@@ -3907,6 +3929,23 @@ export default function App() {
             {entry.platform==="light"&&<><div className="field"><label>RGBW</label><select value={entry.rgbw?"yes":"no"} onChange={e=>updateDeviceDbField("rgbw",e.target.value==="yes")}><option value="no">{language==="en"?"No":"Nein"}</option><option value="yes">{language==="en"?"Yes":"Ja"}</option></select></div><div className="field"><label>{language==="en"?"Dimming speed":"Dimmgeschwindigkeit"}</label><input type="number" min="0" value={entry.dimming_speed??0} onChange={e=>updateDeviceDbField("dimming_speed",Number(e.target.value))}/></div></>}
             {entry.platform==="sensor" && (entry.group==="Zähler" || String(entry.eep_out||entry.key||"").startsWith("A5-12-"))&&<div className="field"><label>{language==="en"?"Meter tariffs":"Zählertarife"}</label><input value={entry.meter_tariffs||""} onChange={e=>updateDeviceDbField("meter_tariffs",e.target.value)} placeholder="[1]"/></div>}
 
+            {fsm60bModeForDevice({ profile_key: entry.key }) > 0 && <>
+              <div className="field">
+                <label>{language==="en"?"Operating mode":"Betriebsart"}</label>
+                <select
+                  value={fsm60bModeForDevice({ profile_key: entry.key })}
+                  onChange={event => {
+                    const targetKey = FSM60B_MODE_PROFILES[Number(event.target.value)];
+                    const targetIndex = deviceDbEntriesRef.current.findIndex(item =>
+                      String(item.key || "").toUpperCase() === targetKey);
+                    // Each FSM60B mode is an independent database entry;
+                    // switch to that entry rather than mutating its key.
+                    if (targetIndex >= 0) setDeviceDbSelected(targetIndex);
+                  }}>
+                  {[1,2,3,4].map(mode=><option key={mode} value={mode}>{language==="en"?`Mode ${mode}`:`Betriebsart ${mode}`}</option>)}
+                </select>
+              </div>
+            </>}
             {String(entry.device_family||"").toUpperCase()==="F4USM61B"&&<>
               <div className="field"><label>{language==="en"?"Operating mode":"Betriebsart"}</label><select value={entry.operating_mode||1} onChange={e=>applyF4usmModePreset(e.target.value)}>{[1,2,3,4,5,6,7,8].map(mode=><option key={mode} value={mode}>{language==="en"?`Mode ${mode}`:`Modus ${mode}`}</option>)}</select></div>
               <div className="field"><label>{language==="en"?"Radio IDs":"Anzahl Funk-IDs"}</label><input type="number" min="1" max="2" value={entry.id_count||1} onChange={e=>updateDeviceDbField("id_count",Number(e.target.value)||1)}/></div>

@@ -61,6 +61,29 @@ assertIncludes(pwmYaml, '      number:', 'FHK61SSR PWM exported to HA number pla
 assertIncludes(pwmYaml, 'pwm_mode: "direct"', 'FHK61SSR direct PWM mode exported');
 assertIncludes(pwmYaml, 'pwm_period_seconds: 180', 'FHK61SSR PWM period preserved');
 
+// FSM60B mode is a physical profile selection, not part of the free device name.
+const fsmModes = [
+  ['F6-02-01-FSM60B-BA1', 1, 'F6-02-01'],
+  ['F6-02-01-FSM60B-BA2', 2, 'F6-02-01'],
+  ['A5-30-03-FSM60B-BA3', 3, 'A5-30-03'],
+  ['A5-30-01-FSM60B-BA4', 4, 'A5-30-01'],
+];
+for (const [profileKey, mode, eep] of fsmModes) {
+  const profile = api.EEP_DB[profileKey];
+  assert(profile.device_family === 'FSM60B' && profile.operating_mode === mode,
+    'FSM60B mode ' + mode + ' has explicit device metadata');
+  const yaml = api.generateYaml({ type:'fam-usb', base_id:'FF-A6-04-80' },
+    [{name:'Freier Gerätename',eep:profileKey,dev_id:'05-11-22-33',platform:profile.platform}], [], '', 'de');
+  assertIncludes(yaml, 'operating_mode: ' + mode, 'FSM60B mode ' + mode + ' exported numerically');
+  assertIncludes(yaml, 'eep: "' + eep + '"', 'FSM60B mode ' + mode + ' retains correct telegram EEP');
+  assertNotIncludes(yaml, 'operating_mode: "' + mode + '"', 'FSM60B mode remains numeric');
+}
+const legacyFsmYaml = api.generateYaml({ type:'fam-usb',base_id:'FF-A6-04-80' },
+  [{name:'Alter Eintrag',eep:'F6-02-01-FSM60B-BA2',dev_id:'05-11-22-44',
+    device_type:'FSM60B',platform:'binary_sensor'}], [], '', 'de');
+assertIncludes(legacyFsmYaml, 'operating_mode: 2',
+  'FSM60B legacy project with missing mode metadata recovers mode from profile key');
+
 const gateway = {
   type: 'fam14',
   base_id: 'FF-AA-BB-00',
