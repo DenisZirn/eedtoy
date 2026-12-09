@@ -18,10 +18,11 @@ if (process.platform === 'win32') {
 }
 
 function getAppIconPath() {
+  const format = process.platform === 'darwin' ? 'png' : 'ico';
   if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'icon.ico');
+    return path.join(process.resourcesPath, 'icon.' + format);
   }
-  return path.join(__dirname, '../public/icon.ico');
+  return path.join(__dirname, '../build/icon.' + format);
 }
 
 
