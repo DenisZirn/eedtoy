@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           npm run build
           npx electron-builder --mac dmg --${EEDTOY_MAC_ARCH} --publish never
-          DMG="dist-exe/EEDTOY-Setup-1.1.07-${EEDTOY_MAC_ARCH}.dmg"
+          DMG="dist-exe/EEDTOY-Setup-1.1.07-macOS-${EEDTOY_MAC_ARCH}.dmg"
           test -s "$DMG"
           echo "DMG_PATH=$DMG" >> "$GITHUB_ENV"
 
@@ -120,7 +120,7 @@ jobs:
           test -n "$APP"
           RUNTIME="$APP/Contents/Resources/python-runtime/bin/python3"
           test -x "$RUNTIME"
-          "$RUNTIME" -I -c "import serial, serial_asyncio, aiocoap, yaml, eltakobus; from eltakobus.serial import RS485SerialInterfaceV2; print('Packaged Python runtime OK')"
+          PYTHONDONTWRITEBYTECODE=1 "$RUNTIME" -I -c "import serial, serial_asyncio, aiocoap, yaml, eltakobus; from eltakobus.serial import RS485SerialInterfaceV2; print('Packaged Python runtime OK')"
           test -f "$APP/Contents/Resources/python/detect_gateway.py"
           test -f "$APP/Contents/Resources/python/write_senders.py"
           file "$APP/Contents/MacOS/EEDTOY"
