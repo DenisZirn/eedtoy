@@ -40,6 +40,7 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       EEDTOY_MAC_ARCH: ${{ matrix.arch }}
       EEDTOY_PYARCH: ${{ matrix.pyarch }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,7 +63,7 @@ jobs:
           import json, os, re, urllib.request
           arch = os.environ["EEDTOY_PYARCH"]
           api = "https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest"
-          req = urllib.request.Request(api, headers={"Accept":"application/vnd.github+json","User-Agent":"EEDTOY-macOS-build"})
+          req = urllib.request.Request(api, headers={"Accept":"application/vnd.github+json","User-Agent":"EEDTOY-macOS-build","Authorization":"Bearer "+os.environ["GH_TOKEN"]})
           with urllib.request.urlopen(req, timeout=40) as response:
               release = json.load(response)
           candidates = [asset for asset in release.get("assets", []) if
