@@ -286,6 +286,27 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
       return false;
     }
 
+    if (process.platform === 'darwin') {
+      const result = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: t('update.availableTitle'),
+        message: t('update.available', { version: latestVersion }),
+        detail: currentLanguage === 'en'
+          ? 'Open the GitHub release page to choose the correct macOS DMG.'
+          : 'Öffne die GitHub-Release-Seite, um die passende macOS-DMG auszuwählen.',
+        buttons: [currentLanguage === 'en' ? 'Open release' : 'Release öffnen', t('update.later')],
+        defaultId: 0, cancelId: 1, icon: getAppIconPath(),
+      });
+      if (result.response === 0) {
+        const releasePage = new URL(String(release.html_url || ''));
+        if (releasePage.protocol === 'https:' && releasePage.hostname === 'github.com'
+            && releasePage.pathname.startsWith('/DenisZirn/eedtoy/releases/tag/')) {
+          await shell.openExternal(releasePage.toString());
+        }
+      }
+      return true;
+    }
+
     const asset = (release.assets || []).find(item => {
       const name = String(item.name || '');
       let downloadUrl;
