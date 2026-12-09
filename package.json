@@ -26,6 +26,21 @@
       "output": "dist-exe",
       "buildResources": "build"
     },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.icns",
+      "identity": null
+    },
+    "dmg": {
+      "artifactName": "EEDTOY-Setup-1.1.07-${arch}.${ext}",
+      "title": "EEDTOY 1.1.07"
+    },
     "win": {
       "target": [
         {
