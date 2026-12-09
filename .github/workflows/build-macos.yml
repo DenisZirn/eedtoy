@@ -1,0 +1,134 @@
+name: Build and Test EEDTOY macOS DMGs
+
+on:
+  push:
+    branches:
+      - "build/macos-*"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-macos.yml"
+      - "electron/**"
+      - "src/**"
+      - "python/**"
+      - "build/**"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            pyarch: aarch64
+          - arch: x64
+            runner: macos-15-intel
+            pyarch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      EEDTOY_MAC_ARCH: ${{ matrix.arch }}
+      EEDTOY_PYARCH: ${{ matrix.pyarch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Assemble self-contained Python 3.12 runtime for macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p python-runtime
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          arch = os.environ["EEDTOY_PYARCH"]
+          api = "https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest"
+          req = urllib.request.Request(api, headers={"Accept":"application/vnd.github+json","User-Agent":"EEDTOY-macOS-build"})
+          with urllib.request.urlopen(req, timeout=40) as response:
+              release = json.load(response)
+          candidates = [asset for asset in release.get("assets", []) if
+              re.fullmatch(r"cpython-3\.12\.\d+\+\d+-" + re.escape(arch) + r"-apple-darwin-install_only\.tar\.gz", asset["name"])]
+          if not candidates:
+              raise SystemExit("No self-contained Python 3.12 macOS runtime found for " + arch)
+          asset = sorted(candidates, key=lambda a: a["name"])[-1]
+          url = asset["browser_download_url"]
+          print("Python distribution: " + asset["name"], flush=True)
+          request = urllib.request.Request(url, headers={"User-Agent":"EEDTOY-macOS-build"})
+          with urllib.request.urlopen(request, timeout=180) as source, open("python-standalone.tar.gz", "wb") as target:
+              import shutil
+              shutil.copyfileobj(source, target)
+          PY
+          tar -xzf python-standalone.tar.gz -C python-runtime --strip-components=1
+          test -x python-runtime/bin/python3
+          python-runtime/bin/python3 -m ensurepip --upgrade
+          python-runtime/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check -r python/requirements.txt
+          python-runtime/bin/python3 -I -c "import serial, serial_asyncio, aiocoap, yaml, eltakobus; from eltakobus.serial import RS485SerialInterfaceV2; print('macOS embedded runtime OK')"
+          find python-runtime -type d -name __pycache__ -prune -exec rm -rf {} +
+          rm -f python-standalone.tar.gz
+
+      - name: Build native macOS icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/EEDTOY.iconset
+          for size in 16 32 128 256 512; do
+            sips -s format png --resampleHeightWidth "$size" "$size" build/icon.png --out "build/EEDTOY.iconset/icon_${size}x${size}.png" >/dev/null
+            double=$((size*2))
+            sips -s format png --resampleHeightWidth "$double" "$double" build/icon.png --out "build/EEDTOY.iconset/icon_${size}x${size}@2x.png" >/dev/null
+          done
+          iconutil -c icns build/EEDTOY.iconset -o build/icon.icns
+          test -s build/icon.icns
+
+      - name: Test application
+        run: npm test
+
+      - name: Build macOS DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          npx electron-builder --mac dmg --${EEDTOY_MAC_ARCH} --publish never
+          DMG="dist-exe/EEDTOY-Setup-1.1.07-${EEDTOY_MAC_ARCH}.dmg"
+          test -s "$DMG"
+          echo "DMG_PATH=$DMG" >> "$GITHUB_ENV"
+
+      - name: Verify packaged Python and native modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=$(find dist-exe -type d -name 'EEDTOY.app' -print -quit)
+          test -n "$APP"
+          RUNTIME="$APP/Contents/Resources/python-runtime/bin/python3"
+          test -x "$RUNTIME"
+          "$RUNTIME" -I -c "import serial, serial_asyncio, aiocoap, yaml, eltakobus; from eltakobus.serial import RS485SerialInterfaceV2; print('Packaged Python runtime OK')"
+          test -f "$APP/Contents/Resources/python/detect_gateway.py"
+          test -f "$APP/Contents/Resources/python/write_senders.py"
+          file "$APP/Contents/MacOS/EEDTOY"
+          codesign --verify --deep --verbose=2 "$APP"
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: EEDTOY-macOS-v1.1.07-${{ matrix.arch }}
+          path: ${{ env.DMG_PATH }}
+          if-no-files-found: error
+          retention-days: 30
