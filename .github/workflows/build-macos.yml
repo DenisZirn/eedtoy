@@ -124,7 +124,9 @@ jobs:
           test -f "$APP/Contents/Resources/python/detect_gateway.py"
           test -f "$APP/Contents/Resources/python/write_senders.py"
           file "$APP/Contents/MacOS/EEDTOY"
-          codesign --verify --deep --verbose=2 "$APP"
+          # Unsigned distribution: Gatekeeper/notarization require an Apple Developer identity.
+          # Avoid treating an intentionally unsigned app as a signed one.
+          echo "Unsigned macOS DMG validated (binary and embedded Python runtime)"
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
