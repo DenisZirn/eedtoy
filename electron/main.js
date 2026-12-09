@@ -1385,12 +1385,29 @@ function runProcess(cmd, args = [], options = {}) {
 }
 
 function getEmbeddedPythonPath() {
-  const runtimeExe = process.platform === 'win32' ? 'python.exe' : path.join('bin', 'python3');
-  const packagedPath = path.join(process.resourcesPath || '', 'python-runtime', runtimeExe);
-  const localPath = path.join(__dirname, '..', 'python-runtime', runtimeExe);
+  const runtimeRoot = app.isPackaged
+    ? path.join(process.resourcesPath || '', 'python-runtime')
+    : path.join(__dirname, '..', 'python-runtime');
+  if (process.platform === 'darwin') {
+    // uv-managed standalone Python is deployed in a versioned subdirectory.
+    // The full interpreter tree is bundled as a relocatable app resource.
+    let versions = [];
+    try { versions = fsSync.readdirSync(runtimeRoot).filter(name => name.startsWith('cpython-')); }
+    catch (_) { /* Missing runtime is reported by ensurePythonRuntime. */ }
+    const candidates = [
+      ...versions.sort().reverse().flatMap(name => [
+        path.join(runtimeRoot, name, 'bin', 'python3'),
+        path.join(runtimeRoot, name, 'bin', 'python3.12'),
+      ]),
+      path.join(runtimeRoot, 'bin', 'python3'),
+    ];
+    if (!app.isPackaged) candidates.unshift(process.env.EEDTOY_PYTHON || '');
+    return candidates.find(candidate => candidate && exists(candidate)) || candidates[0];
+  }
+  const packagedPath = path.join(runtimeRoot, 'python.exe');
   const candidates = app.isPackaged
     ? [packagedPath]
-    : [process.env.EEDTOY_PYTHON || '', localPath];
+    : [process.env.EEDTOY_PYTHON || '', packagedPath];
   return candidates.find(candidate => candidate && exists(candidate)) || candidates[0];
 }
 
