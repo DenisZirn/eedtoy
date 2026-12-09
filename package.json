@@ -35,7 +35,7 @@
       ],
       "category": "public.app-category.utilities",
       "icon": "build/icon.icns",
-      "identity": null
+      "identity": "-"
     },
     "dmg": {
       "artifactName": "EEDTOY-Setup-1.1.07-${arch}.${ext}",
