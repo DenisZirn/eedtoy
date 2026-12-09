@@ -1363,12 +1363,12 @@ function runProcess(cmd, args = [], options = {}) {
 }
 
 function getEmbeddedPythonPath() {
+  const runtimeExe = process.platform === 'win32' ? 'python.exe' : path.join('bin', 'python3');
+  const packagedPath = path.join(process.resourcesPath || '', 'python-runtime', runtimeExe);
+  const localPath = path.join(__dirname, '..', 'python-runtime', runtimeExe);
   const candidates = app.isPackaged
-    ? [path.join(process.resourcesPath || '', 'python-runtime', 'python.exe')]
-    : [
-        process.env.EEDTOY_PYTHON || '',
-        path.join(__dirname, '..', 'python-runtime', 'python.exe'),
-      ];
+    ? [packagedPath]
+    : [process.env.EEDTOY_PYTHON || '', localPath];
   return candidates.find(candidate => candidate && exists(candidate)) || candidates[0];
 }
 
@@ -1386,7 +1386,7 @@ async function ensurePythonRuntime() {
   if (!pythonPath || !exists(pythonPath)) {
     pythonRuntimeState = {
       ok: false,
-      error: 'Die eingebettete EEDTOY Python-Laufzeit fehlt. Bitte EEDTOY mit dem vollständigen Windows-Installer neu installieren.',
+      error: 'Die eingebettete EEDTOY Python-Laufzeit fehlt. Bitte EEDTOY mit dem vollständigen Installationspaket neu installieren.',
       attempts: [{ step: 'embedded-runtime-present', ok: false, pythonPath }],
     };
     return pythonRuntimeState;
