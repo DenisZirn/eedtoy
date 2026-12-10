@@ -148,7 +148,7 @@ const famUsb = { type:'fam-usb', base_id:'FF-A6-07-00' };
 assert(api.deviceIdForGateway(forwardedWeather, famUsb, 'FF-BF-5C-80') === 'FF-AE-72-80',
   'Manual radio receive ID is not overwritten by FWG14MS range or FAM-USB base ID');
 const forwardedYaml = api.generateYaml(famUsb, [forwardedWeather], [], 'FF-BF-5C-80', 'de');
-assertIncludes(forwardedYaml, '- id: "FF-AE-72-80"\\n        eep: "A5-13-01"',
+assertIncludes(forwardedYaml, '- id: "FF-AE-72-80"\n        eep: "A5-13-01"',
   'FWG14MS via FTD14 exports actual radio ID under FAM-USB');
 assertIncludes(forwardedYaml, 'device_type: "FWG14MS"',
   'FWG14MS keeps its technical device type when routed via FTD14');
@@ -178,7 +178,7 @@ const fws61Forwarded = {
 assert(api.deviceIdForGateway(fws61Forwarded, famUsb, 'FF-BF-5C-80') === 'FF-AE-72-80',
   'FWS61 workaround with manually entered radio ID remains unchanged under FAM-USB');
 const fwsYaml = api.generateYaml(famUsb, [fws61Forwarded], [], 'FF-BF-5C-80', 'de');
-assertIncludes(fwsYaml, '- id: "FF-AE-72-80"\\n        eep: "A5-13-01"',
+assertIncludes(fwsYaml, '- id: "FF-AE-72-80"\n        eep: "A5-13-01"',
   'FWS61 workaround exports the same actual radio ID');
 
 const unrelatedSeries14 = {
