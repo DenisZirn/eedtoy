@@ -14,7 +14,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   connectWriteGateway: (payload) => ipcRenderer.invoke('connect-write-gateway', payload),
   disconnectGateway: (payload) => ipcRenderer.invoke('disconnect-gateway', payload),
   saveProjectAs: (payload) => ipcRenderer.invoke('save-project-as', payload),
-  openProject: () => ipcRenderer.invoke('open-project'),
+  openProject: (filePath) => ipcRenderer.invoke('open-project', typeof filePath === 'string' ? filePath : ''),
+  onExternalProjectOpen: (callback) => {
+    const listener = (_event, filePath) => callback(filePath);
+    ipcRenderer.on('external-project-open', listener);
+    return () => ipcRenderer.removeListener('external-project-open', listener);
+  },
+  notifyProjectOpenReady: () => ipcRenderer.send('project-open-listener-ready'),
   openDecentralizedTeachInHelp: (model = '') => ipcRenderer.invoke('open-decentralized-teach-in-help', String(model || '')),
   saveProject: (payload) => ipcRenderer.invoke('save-project', payload),
   setProjectDirty: (dirty) => ipcRenderer.send('project-dirty-changed', dirty === true),
