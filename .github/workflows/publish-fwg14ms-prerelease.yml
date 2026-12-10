@@ -1,0 +1,108 @@
+name: Publish FWG14MS / FTD14 / FAM-USB test prerelease
+
+on:
+  push:
+    branches:
+      - ops/publish-fwg14ms-famusb-prerelease-20261210
+    paths:
+      - .github/workflows/publish-fwg14ms-prerelease.yml
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-fwg14ms-famusb-prerelease
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish tested Windows EXE as prerelease
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: fa8d8cc97c42c268ce5a51ee387629e35c9b3124
+      SOURCE_RUN_ID: "48494233126"
+      SOURCE_ARTIFACT_ID: "16376067598"
+      RELEASE_TAG: v1.1.07-fwg14ms-famusb-test.1
+      ASSET_NAME: EEDTOY-Setup-1.1.07-FWG14MS-FAMUSB-Test.exe
+    steps:
+      - name: Confirm public repository and successful, pinned source build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = "false"
+          RUN_SHA="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq '.head_sha')"
+          RUN_STATUS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq '.conclusion')"
+          test "$RUN_SHA" = "$SOURCE_SHA"
+          test "$RUN_STATUS" = "success"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT_ID" --jq '.expired')" = "false"
+          echo "Verified source workflow run, commit, and artifact."
+      - name: Retrieve tested Windows installer (not a fresh build)
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 16376067598
+          run-id: 48494233126
+          github-token: ${{ github.token }}
+          path: retrieved
+      - name: Stage installer and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t EXES < <(find retrieved -type f -iname '*.exe')
+          if [ "${#EXES[@]}" -ne 1 ]; then
+            printf 'Expected exactly one installer EXE. Found: %s\n' "${#EXES[@]}"
+            find retrieved -maxdepth 4 -type f
+            exit 1
+          fi
+          mkdir -p assets
+          cp "${EXES[0]}" "assets/$ASSET_NAME"
+          test "$(wc -c < "assets/$ASSET_NAME")" -gt 50000000
+          file "assets/$ASSET_NAME"
+          sha256sum "assets/$ASSET_NAME" | sed 's@assets/@@' > "assets/$ASSET_NAME.sha256"
+          cat "assets/$ASSET_NAME.sha256"
+      - name: Publish GitHub prerelease without changing stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > RELEASE_NOTES_TEST.md <<'EOF'
+          ## EEDTOY v1.1.07 – FWG14MS Empfangs-ID (Testversion)
+
+          Diese öffentliche **Testversion** korrigiert die Sender-ID eines FWG14MS,
+          dessen Wettertelegramme über FTD14 und FAM-USB in Home Assistant empfangen werden.
+
+          - Die tatsächliche empfangene Sender-ID kann nun manuell eingetragen werden.
+          - EEDTOY behält die ID beim Speichern, erneuten Öffnen und YAML-Export bei.
+          - Standard-ID-Bereiche und PCT14-Busadresse bleiben getrennt verfügbar.
+          - Das bisherige FWS61-Ersatzprofil behält eine explizit eingetragene Funk-ID.
+
+          **Test:** FWG14MS-Profil verwenden, die im FAM-USB empfangene ID eintragen,
+          Projekt speichern und erneut öffnen. Die YAML muss dieselbe ID enthalten.
+
+          Diese Testversion wurde automatisiert geprüft und auf einem sauberen Windows
+          installiert. Ein Hardwaretest beim Anwender steht noch aus.
+
+          Quelle: https://github.com/DenisZirn/eedtoy/pull/17
+
+          **Hinweis:** Die interne App-Version bleibt v1.1.07; dieser Pre-Release
+          ersetzt nicht das reguläre v1.1.07-Release und wird nicht als
+          normales automatisches Update angeboten.
+          EOF
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "assets/$ASSET_NAME" "assets/$ASSET_NAME.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "EEDTOY v1.1.07 FWG14MS/FAM-USB (Test)" --notes-file RELEASE_NOTES_TEST.md
+          else
+            gh release create "$RELEASE_TAG" "assets/$ASSET_NAME" "assets/$ASSET_NAME.sha256" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$SOURCE_SHA" \
+              --prerelease \
+              --title "EEDTOY v1.1.07 FWG14MS/FAM-USB (Test)" \
+              --notes-file RELEASE_NOTES_TEST.md
+          fi
+      - name: Validate public release metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.prerelease')" = "true"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.assets[].name' | grep -Fx "$ASSET_NAME"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.assets[].browser_download_url'
