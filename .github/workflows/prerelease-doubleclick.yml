@@ -1,0 +1,43 @@
+name: EEDTOY Double-click Fix Pre-release
+on:
+  push:
+    branches:
+      - prerelease/doubleclick-rc1-20261210
+permissions:
+  contents: write
+jobs:
+  prerelease:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Prepare embedded Python
+        shell: pwsh
+        run: ./build/prepare_embedded_python.ps1 -PythonVersion "3.12.10" -BuildPython "python"
+      - name: Verify application
+        run: npm test
+      - name: Build Windows installer
+        run: npm run build:installer
+      - name: Verify installer exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist-exe/EEDTOY-Setup-1.1.07.exe")) { throw "Windows installer missing" }
+      - name: Upload installer as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EEDTOY-DoubleClick-PreRelease-Windows
+          path: dist-exe/EEDTOY-Setup-1.1.07.exe
+      - name: Publish prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.1.07-doubleclick-rc1" "dist-exe/EEDTOY-Setup-1.1.07.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "EEDTOY 1.1.07 – Doppelklick-Fix (Testversion)" --prerelease --notes "Testversion zu PR #18. Behebt das direkte Öffnen von .eedtoy-Projekten per Doppelklick unter Windows. Auch das Öffnen bei bereits laufender Anwendung ist enthalten. Die reguläre Version bleibt unverändert. Bitte den Installer und die Dateizuordnung unter Windows testen."
