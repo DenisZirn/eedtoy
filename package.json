@@ -88,7 +88,15 @@
     "nodeGypRebuild": false,
     "npmRebuild": true,
     "artifactName": "EEDTOY-${version}-${arch}.${ext}",
-    "afterPack": "build/afterPack.js"
+    "afterPack": "build/afterPack.js",
+    "fileAssociations": [
+      {
+        "ext": "eedtoy",
+        "name": "EEDTOY Project",
+        "description": "EEDTOY project file",
+        "role": "Editor"
+      }
+    ]
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
