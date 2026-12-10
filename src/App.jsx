@@ -1455,10 +1455,14 @@ function deviceIdForGateway(device, gw, pct14BaseId) {
     // The device-position ID is a default only; never rewrite user input.
     return device.dev_id || fwg14msBaseIdForRange(device.fwg14ms_id_range || "1");
   }
-  // Convert only a genuine PCT14 local bus address. An explicitly assigned
-  // 4-byte radio sender ID (e.g. FF-AE-72-80) is not a bus address and must
-  // survive a FAM-USB YAML export unchanged, even for an imported device.
-  if (!/^00-00-00-[0-9A-F]{2}$/.test(normalizeId(device.dev_id))) return device.dev_id;
+  // FWS61 weather data may have been forwarded by FTD14 and saved under a
+  // PCT14-derived project entry. Preserve the radio ID in this specific case;
+  // do not alter established bus-ID handling for unrelated Series-14 devices.
+  const eepOut = String(profileFor(device?.eep).eep_out || device?.eep || "").toUpperCase();
+  if (eepOut === "A5-13-01"
+      && !/^00-00-00-[0-9A-F]{2}$/.test(normalizeId(device.dev_id))) {
+    return device.dev_id;
+  }
   const offset = addressFromBusId(device.dev_id);
   if (offset == null || !isPct14ImportedDevice(device)) return device.dev_id;
   if (gw?.type === "fam-usb" && pct14BaseId) {
