@@ -1,3 +1,10 @@
+## 1.1.08
+
+- FWG14MS: manuell eingegebene Sender-ID für den Empfang via FTD14 und FAM-USB bleibt bei Bearbeiten, Projektöffnung, Speichern und YAML-Export unverändert; FWS61-Ersatzkonfiguration bewahrt explizite Funk-IDs.
+- EEDTOY-Projektdateien (.eedtoy) lassen sich über die Windows-Dateizuordnung per Doppelklick öffnen, auch bei bereits laufender Anwendung.
+- Windows-Installer mit EEDTOY-Dateizuordnung.
+- Regressionstests für FWG14MS-/PCT14-Export und Projekt-Roundtrip aus PR #17 integriert; Projektstart aus PR #18 für Windows-Validierung vorgesehen.
+
 ## 1.1.07
 
 - Fortschrittsfenster für den Download von EEDTOY-Updates mit Prozentwert, übertragenen MB und Windows-Taskleistenfortschritt; vorhandene Größen- und SHA256-Prüfung bleibt erhalten.
