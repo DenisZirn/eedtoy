@@ -7,6 +7,7 @@ const fsSync = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
+const { projectPathFromArguments, createProjectOpenQueue } = require('./project-launch');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
@@ -34,6 +35,45 @@ let projectDirty = false;
 let allowMainWindowClose = false;
 let closePromptActive = false;
 let saveBeforeClosePending = false;
+
+// Only one editor instance may own a project. Windows Explorer passes the
+// opened .eedtoy file as a command-line argument; macOS Finder uses open-file.
+const initialProjectPath = projectPathFromArguments(process.argv, process.cwd(), process.platform);
+const projectOpenQueue = createProjectOpenQueue(initialProjectPath);
+const hasSingleInstanceLock = app.requestSingleInstanceLock({ projectFilePath: initialProjectPath });
+if (!hasSingleInstanceLock) app.quit();
+
+function dispatchQueuedProjectOpen() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) return;
+  const filePath = projectOpenQueue.takeIfReady();
+  if (filePath) mainWindow.webContents.send('external-project-open', filePath);
+}
+function enqueueExternalProjectOpen(filePath) {
+  if (!filePath || path.extname(filePath).toLowerCase() !== '.eedtoy') return;
+  projectOpenQueue.enqueue(filePath);
+  dispatchQueuedProjectOpen();
+}
+if (hasSingleInstanceLock) {
+  app.on('second-instance', (_event, argv, workingDirectory, additionalData) => {
+    const filePath = (typeof additionalData?.projectFilePath === 'string' && additionalData.projectFilePath)
+      || projectPathFromArguments(argv, workingDirectory, process.platform);
+    enqueueExternalProjectOpen(filePath);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    enqueueExternalProjectOpen(filePath);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
 
 function t(key, variables = {}) {
   return mainText(currentLanguage, key, variables);
@@ -525,35 +565,51 @@ ipcMain.handle('set-language', async (_event, language) => {
   return { ok: true, language: currentLanguage };
 });
 
-ipcMain.handle('open-project', async () => {
+// Keep the native menu picker and Explorer/Finder launch on the same
+// validated read path. No untrusted file content is executed or imported.
+async function readProjectFile(filePath) {
+  const stat = await fs.stat(filePath);
+  if (!stat.isFile()) throw new Error(t('project.invalidDocument'));
+  if (stat.size > MAX_PROJECT_SIZE_BYTES) throw new Error(t('project.tooLargeToOpen'));
+  const raw = await fs.readFile(filePath, 'utf8');
+  let project;
   try {
-    const result = await dialog.showOpenDialog({
-      title: t('project.openDialogTitle'),
-      filters: [
-        { name: t('project.filterProject'), extensions: ['eedtoy', 'json'] },
-      ],
-      properties: ['openFile'],
-    });
-    if (result.canceled || !result.filePaths?.[0]) return { ok: false, canceled: true };
+    project = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(t('project.invalidJson', { error: error.message || error }));
+  }
+  validateProjectDocument(project);
+  return { ok: true, path: filePath, fileName: path.basename(filePath), project };
+}
 
-    const filePath = result.filePaths[0];
-    const stat = await fs.stat(filePath);
-    if (stat.size > MAX_PROJECT_SIZE_BYTES) {
-      throw new Error(t('project.tooLargeToOpen'));
+ipcMain.handle('open-project', async (_event, requestedPath = '') => {
+  try {
+    let filePath = typeof requestedPath === 'string' ? requestedPath.trim() : '';
+    if (filePath) {
+      // Only .eedtoy projects are opened directly from the OS shell.
+      if (path.extname(filePath).toLowerCase() !== '.eedtoy') throw new Error(t('project.wrongFormat'));
+    } else {
+      const result = await dialog.showOpenDialog({
+        title: t('project.openDialogTitle'),
+        filters: [
+          { name: t('project.filterProject'), extensions: ['eedtoy', 'json'] },
+        ],
+        properties: ['openFile'],
+      });
+      if (result.canceled || !result.filePaths?.[0]) return { ok: false, canceled: true };
+      filePath = result.filePaths[0];
     }
-    const raw = await fs.readFile(filePath, 'utf8');
-    let project;
-    try {
-      project = JSON.parse(raw);
-    } catch (error) {
-      throw new Error(t('project.invalidJson', { error: error.message || error }));
-    }
-    validateProjectDocument(project);
-    return { ok: true, path: filePath, fileName: path.basename(filePath), project };
+    return await readProjectFile(filePath);
   } catch (error) {
     console.error('[open-project]', error);
     return { ok: false, error: error.message || String(error) };
   }
+});
+
+ipcMain.on('project-open-listener-ready', event => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+  projectOpenQueue.rendererReady();
+  dispatchQueuedProjectOpen();
 });
 
 function attachNativeEditContextMenu(win) {
@@ -632,6 +688,7 @@ ipcMain.on('project-save-before-close-result', (event, saved) => {
 });
 
 function createWindow() {
+  projectOpenQueue.rendererNotReady();
   const win = new BrowserWindow({
     width: 1100, height: 850, minWidth: 800, minHeight: 600,
     icon: getAppIconPath(),
@@ -667,6 +724,9 @@ function createWindow() {
     }
   };
 
+  win.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) projectOpenQueue.rendererNotReady();
+  });
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     console.error('[startup] did-fail-load', errorCode, errorDescription, validatedURL);
     showMainWindow();
@@ -2588,6 +2648,7 @@ process.on('uncaughtException', error => console.error('[uncaughtException]', er
 process.on('unhandledRejection', error => console.error('[unhandledRejection]', error));
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   currentLanguage = await loadLanguage();
   buildApplicationMenu();
   createWindow();
