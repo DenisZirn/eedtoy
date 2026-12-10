@@ -2328,12 +2328,12 @@ export default function App() {
     return true;
   };
 
-  const handleOpenProject = async () => {
+  const handleOpenProject = async (filePath = null) => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopOpenOnly"));
       return;
     }
-    const result = await window.electronAPI.openProject();
+    const result = await window.electronAPI.openProject(typeof filePath === 'string' ? filePath : null);
     if (result?.canceled) return;
     if (!result?.ok) {
       showProjectMessage(t("project.openFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
@@ -2520,6 +2520,12 @@ export default function App() {
       storeLanguage(next);
     }).catch(() => {});
 
+    const openExternal = (filePath) => {
+      if (typeof filePath === 'string' && filePath) projectActionsRef.current.open?.(filePath);
+    };
+    const cleanupExternal = window.electronAPI.onExternalProjectOpen?.(openExternal);
+    window.electronAPI.consumeExternalProjectPath?.().then(openExternal).catch(console.error);
+
     const cleanupMenu = window.electronAPI.onMenuAction((action) => {
       if (action === "new-project") window.location.reload();
       if (action === "open-project") projectActionsRef.current.open?.();
@@ -2557,6 +2563,7 @@ export default function App() {
     return () => {
       disposed = true;
       cleanupMenu?.();
+      cleanupExternal?.();
       cleanupLanguage?.();
       cleanupDeviceDatabase?.();
     };
