@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   release:
@@ -141,3 +142,16 @@ jobs:
             gh release upload $env:RELEASE_TAG $installer --repo $env:GH_REPO --clobber
             gh release edit $env:RELEASE_TAG --repo $env:GH_REPO --title "EEDTOY $env:RELEASE_TAG" --notes-file RELEASE_NOTES.md --latest
           }
+
+      - name: Close superseded PRs and delete completed branches
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($number in @(17, 18)) {
+            gh pr close $number --repo $env:GH_REPO --comment "Enthalten im stabilen EEDTOY v1.1.08 Release." --delete-branch
+            if ($LASTEXITCODE -ne 0) { Write-Warning "PR #$number konnte nicht automatisch bereinigt werden." }
+          }
+          gh api --method DELETE "repos/$env:GH_REPO/git/refs/heads/release/v1.1.08-preparation"
+          if ($LASTEXITCODE -ne 0) { Write-Warning "Release-Branch konnte nicht automatisch gelöscht werden." }
