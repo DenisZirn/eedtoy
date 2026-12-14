@@ -18,10 +18,11 @@ if (process.platform === 'win32') {
 }
 
 function getAppIconPath() {
+  const format = process.platform === 'darwin' ? 'png' : 'ico';
   if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'icon.ico');
+    return path.join(process.resourcesPath, 'icon.' + format);
   }
-  return path.join(__dirname, '../public/icon.ico');
+  return path.join(__dirname, '../build/icon.' + format);
 }
 
 
@@ -316,6 +317,27 @@ async function checkForApplicationUpdate({ silent = false } = {}) {
         });
       }
       return false;
+    }
+
+    if (process.platform === 'darwin') {
+      const result = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: t('update.availableTitle'),
+        message: t('update.available', { version: latestVersion }),
+        detail: currentLanguage === 'en'
+          ? 'Open the GitHub release page to choose the correct macOS DMG.'
+          : 'Öffne die GitHub-Release-Seite, um die passende macOS-DMG auszuwählen.',
+        buttons: [currentLanguage === 'en' ? 'Open release' : 'Release öffnen', t('update.later')],
+        defaultId: 0, cancelId: 1, icon: getAppIconPath(),
+      });
+      if (result.response === 0) {
+        const releasePage = new URL(String(release.html_url || ''));
+        if (releasePage.protocol === 'https:' && releasePage.hostname === 'github.com'
+            && releasePage.pathname.startsWith('/DenisZirn/eedtoy/releases/tag/')) {
+          await shell.openExternal(releasePage.toString());
+        }
+      }
+      return true;
     }
 
     const asset = (release.assets || []).find(item => {
@@ -1401,12 +1423,29 @@ function runProcess(cmd, args = [], options = {}) {
 }
 
 function getEmbeddedPythonPath() {
+  const runtimeRoot = app.isPackaged
+    ? path.join(process.resourcesPath || '', 'python-runtime')
+    : path.join(__dirname, '..', 'python-runtime');
+  if (process.platform === 'darwin') {
+    // uv-managed standalone Python is deployed in a versioned subdirectory.
+    // The full interpreter tree is bundled as a relocatable app resource.
+    let versions = [];
+    try { versions = fsSync.readdirSync(runtimeRoot).filter(name => name.startsWith('cpython-')); }
+    catch (_) { /* Missing runtime is reported by ensurePythonRuntime. */ }
+    const candidates = [
+      ...versions.sort().reverse().flatMap(name => [
+        path.join(runtimeRoot, name, 'bin', 'python3'),
+        path.join(runtimeRoot, name, 'bin', 'python3.12'),
+      ]),
+      path.join(runtimeRoot, 'bin', 'python3'),
+    ];
+    if (!app.isPackaged) candidates.unshift(process.env.EEDTOY_PYTHON || '');
+    return candidates.find(candidate => candidate && exists(candidate)) || candidates[0];
+  }
+  const packagedPath = path.join(runtimeRoot, 'python.exe');
   const candidates = app.isPackaged
-    ? [path.join(process.resourcesPath || '', 'python-runtime', 'python.exe')]
-    : [
-        process.env.EEDTOY_PYTHON || '',
-        path.join(__dirname, '..', 'python-runtime', 'python.exe'),
-      ];
+    ? [packagedPath]
+    : [process.env.EEDTOY_PYTHON || '', packagedPath];
   return candidates.find(candidate => candidate && exists(candidate)) || candidates[0];
 }
 
@@ -1424,7 +1463,7 @@ async function ensurePythonRuntime() {
   if (!pythonPath || !exists(pythonPath)) {
     pythonRuntimeState = {
       ok: false,
-      error: 'Die eingebettete EEDTOY Python-Laufzeit fehlt. Bitte EEDTOY mit dem vollständigen Windows-Installer neu installieren.',
+      error: 'Die eingebettete EEDTOY Python-Laufzeit fehlt. Bitte EEDTOY mit dem vollständigen Installationspaket neu installieren.',
       attempts: [{ step: 'embedded-runtime-present', ok: false, pythonPath }],
     };
     return pythonRuntimeState;
