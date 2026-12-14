@@ -84,7 +84,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
   fs.writeFileSync(file, 'OLD FILE');
   const app = renderer({ devices: [fws], form: { ...fws }, editIdx: 0, projectFilePath: file });
   app.actions.changeEep('A5-13-01-FWG14MS');
-  app.form = { ...app.form, name: 'Wetter aktualisiert', room: 'Außen', fwg14ms_id_range: '2', bus_address: '00-00-00-3B' };
+  app.form = { ...app.form, name: 'Wetter aktualisiert', room: 'Außen', dev_id: '00-00-18-10', fwg14ms_id_range: '2', bus_address: '00-00-00-3B' };
   await app.actions.handleSaveProject();
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(saved.state.devices[0].name, 'Wetter aktualisiert');
@@ -111,9 +111,35 @@ const plain = value => JSON.parse(JSON.stringify(value));
   assert.equal(fwsApp.devices[0].device_type, 'FWS61');
   console.log('PASS: an explicitly selected FWS61 is not converted to FWG14MS by old shared model text or its free name.');
 
+  // FTD14 forwards the weather station telegrams to FAM-USB. The actual
+  // received ID must remain unchanged after switching FWS61 to FWG14MS,
+  // saving the project and opening it again.
+  const forwardedFile = path.join(temp, 'forwarded-weather.eedtoy');
+  const forwardedFws = {
+    ...fws, name: 'Wetterstation FTD14', dev_id: 'FF-AE-72-80',
+    room: 'PCT14 Adresse 59', imported_from_pct14: true,
+  };
+  const forwardedApp = renderer({
+    devices: [forwardedFws], form: { ...forwardedFws },
+    editIdx: 0, projectFilePath: forwardedFile,
+  });
+  forwardedApp.actions.changeEep('A5-13-01-FWG14MS');
+  assert.equal(forwardedApp.form.dev_id, 'FF-AE-72-80',
+    'Changing FWS61 to FWG14MS keeps an existing radio receive ID');
+  await forwardedApp.actions.handleSaveProject();
+  const savedForwarded = JSON.parse(fs.readFileSync(forwardedFile, 'utf8'));
+  assert.equal(savedForwarded.state.devices[0].dev_id, 'FF-AE-72-80');
+  assert.equal(savedForwarded.state.devices[0].fwg14ms_id_range, 'manual');
+  assert(savedForwarded.state.yaml.includes('id: "FF-AE-72-80"'));
+  dialogs.openPath = forwardedFile;
+  await forwardedApp.actions.handleOpenProject();
+  assert.equal(forwardedApp.devices[0].dev_id, 'FF-AE-72-80');
+  assert.equal(forwardedApp.form.dev_id, 'FF-AE-72-80');
+  console.log('PASS: received FWG14MS radio ID survives profile change, project save/reopen and YAML generation.');
+
   const before = fs.readFileSync(file, 'utf8');
   app.form = { ...app.form, dev_id: 'invalid ID' };
-  // FWG14MS IDs are derived from the position, so invalidate its name instead.
+  // An invalid FWG14MS receive ID must prevent replacing the saved project.
   app.form.name = '';
   await app.actions.handleSaveProject();
   assert.equal(fs.readFileSync(file, 'utf8'), before);

@@ -1,0 +1,59 @@
+name: Validate EEDTOY v1.1.08 Release Candidate
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'electron/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'python/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'build/**'
+      - '.github/workflows/release-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare embedded runtime
+        shell: pwsh
+        run: ./build/prepare_embedded_python.ps1 -PythonVersion '3.12.10' -BuildPython 'python'
+      - name: Test application
+        run: npm test
+      - name: Build installer
+        run: npm run build:installer
+      - name: Check installer and installed runtime
+        shell: pwsh
+        run: |
+          $installer = 'dist-exe/EEDTOY-Setup-1.1.08.exe'
+          if (!(Test-Path $installer)) { throw "Installer missing: $installer" }
+          $dir = Join-Path $env:RUNNER_TEMP 'EEDTOY-release-1.1.08'
+          $process = Start-Process -FilePath (Resolve-Path $installer) -ArgumentList @('/S', "/D=$dir") -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer exit code: $($process.ExitCode)" }
+          if (!(Test-Path (Join-Path $dir 'EEDTOY.exe'))) { throw 'Installed EEDTOY.exe missing' }
+          $python = Join-Path $dir 'resources/python-runtime/python.exe'
+          if (!(Test-Path $python)) { throw 'Embedded runtime missing' }
+          & $python -I -c "import serial, serial_asyncio, aiocoap, yaml, eltakobus; from eltakobus.serial import RS485SerialInterfaceV2; print('installed runtime OK')"
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime imports failed' }
+      - name: Upload Windows installer for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: EEDTOY-v1.1.08-Windows-Release-Candidate
+          path: dist-exe/EEDTOY-Setup-1.1.08.exe
+          if-no-files-found: error

@@ -1,7 +1,7 @@
 {
   "name": "eedtoy",
-  "version": "1.1.7",
-  "releaseVersion": "1.1.07",
+  "version": "1.1.8",
+  "releaseVersion": "1.1.08",
   "description": "EEDTOY - ELTAKO EnOcean Device to YAML Generator (privat entwickelt)",
   "author": "D. Zirnbauer",
   "main": "electron/main.js",
@@ -54,7 +54,7 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
-      "artifactName": "EEDTOY-Setup-1.1.07.${ext}",
+      "artifactName": "EEDTOY-Setup-1.1.08.${ext}",
       "include": "build/installer.nsh",
       "displayLanguageSelector": true
     },
@@ -88,7 +88,15 @@
     "nodeGypRebuild": false,
     "npmRebuild": true,
     "artifactName": "EEDTOY-${version}-${arch}.${ext}",
-    "afterPack": "build/afterPack.js"
+    "afterPack": "build/afterPack.js",
+    "fileAssociations": [
+      {
+        "ext": "eedtoy",
+        "name": "EEDTOY Project",
+        "description": "EEDTOY project file",
+        "role": "Editor"
+      }
+    ]
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

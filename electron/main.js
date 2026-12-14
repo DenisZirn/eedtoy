@@ -34,6 +34,39 @@ let projectDirty = false;
 let allowMainWindowClose = false;
 let closePromptActive = false;
 let saveBeforeClosePending = false;
+let pendingExternalProjectPath = null;
+
+function extractProjectPath(argv = []) {
+  const candidate = argv.find(arg => typeof arg === 'string' && /\.eedtoy$/i.test(arg.trim().replace(/^"|"$/g, '')));
+  return candidate ? path.resolve(candidate.trim().replace(/^"|"$/g, '')) : null;
+}
+
+function queueExternalProject(filePath) {
+  if (!filePath) return;
+  pendingExternalProjectPath = path.resolve(filePath);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    mainWindow.webContents.send('external-project-open', pendingExternalProjectPath);
+  }
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => queueExternalProject(extractProjectPath(argv)));
+}
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  queueExternalProject(filePath);
+});
+pendingExternalProjectPath = extractProjectPath(process.argv);
+ipcMain.handle('consume-external-project-path', () => {
+  const value = pendingExternalProjectPath;
+  pendingExternalProjectPath = null;
+  return value;
+});
+
 
 function t(key, variables = {}) {
   return mainText(currentLanguage, key, variables);
@@ -525,18 +558,23 @@ ipcMain.handle('set-language', async (_event, language) => {
   return { ok: true, language: currentLanguage };
 });
 
-ipcMain.handle('open-project', async () => {
+ipcMain.handle('open-project', async (_event, requestedPath = null) => {
   try {
-    const result = await dialog.showOpenDialog({
-      title: t('project.openDialogTitle'),
-      filters: [
-        { name: t('project.filterProject'), extensions: ['eedtoy', 'json'] },
-      ],
-      properties: ['openFile'],
-    });
-    if (result.canceled || !result.filePaths?.[0]) return { ok: false, canceled: true };
-
-    const filePath = result.filePaths[0];
+    let filePath = typeof requestedPath === 'string' && requestedPath.trim() ? requestedPath.trim() : null;
+    if (!filePath) {
+      const result = await dialog.showOpenDialog({
+        title: t('project.openDialogTitle'),
+        filters: [
+          { name: t('project.filterProject'), extensions: ['eedtoy', 'json'] },
+        ],
+        properties: ['openFile'],
+      });
+      if (result.canceled || !result.filePaths?.[0]) return { ok: false, canceled: true };
+      filePath = result.filePaths[0];
+    }
+    if (!['.eedtoy', '.json'].includes(path.extname(filePath).toLowerCase())) {
+      throw new Error(t('project.wrongFormat'));
+    }
     const stat = await fs.stat(filePath);
     if (stat.size > MAX_PROJECT_SIZE_BYTES) {
       throw new Error(t('project.tooLargeToOpen'));

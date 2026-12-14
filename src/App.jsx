@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getStoredLanguage, storeLanguage, translate, translateDeviceLabel, translateDeviceProfileLabel, translateDeviceName, translateGroup, translatePlatform, translateRuntimeText } from "./i18n.js";
 
-const APP_VERSION = "1.1.07";
+const APP_VERSION = "1.1.08";
 
 
 function serializeDeviceDatabaseYaml(database) {
@@ -646,18 +646,38 @@ function normalizeLoadedDeviceProfile(device) {
   const legacyFwg14ms = technicalType ? technicalType === "FWG14MS"
     : [normalized.model, normalized.eltako].some(value => String(value || "").trim().toUpperCase() === "FWG14MS");
   if (legacyFwg14ms && String(normalized.eep || "").toUpperCase() === "A5-13-01") {
+    const oldId = normalizeId(normalized.dev_id);
+    const legacyBusAddress = oldId && isPct14ImportedDevice(normalized)
+      && /^00-00-00-[0-9A-F]{2}$/.test(oldId)
+      && normalized.fwg14ms_id_range !== "manual";
+    const receiveId = legacyBusAddress
+      ? fwg14msBaseIdForRange(normalized.fwg14ms_id_range || "1")
+      : (oldId || normalized.dev_id || fwg14msBaseIdForRange(normalized.fwg14ms_id_range || "1"));
     normalized = {
       ...normalized,
       eep: "A5-13-01-FWG14MS",
       profile_key: "A5-13-01-FWG14MS",
       device_family: "FWG14MS",
-      bus_address: normalizeId(normalized.bus_address) || normalizeId(normalized.dev_id),
-      fwg14ms_id_range: String(normalized.fwg14ms_id_range || "1"),
-      dev_id: fwg14msBaseIdForRange(normalized.fwg14ms_id_range || "1"),
+      bus_address: normalizeId(normalized.bus_address) || (legacyBusAddress ? oldId : ""),
+      fwg14ms_id_range: fwg14msRangeForReceiveId(receiveId),
+      dev_id: receiveId,
     };
   }
   const profileKey = resolveProfileKeyForDevice(normalized);
-  const result = profileKey ? { ...normalized, eep: profileKey, profile_key: profileKey } : normalized;
+  let result = profileKey ? { ...normalized, eep: profileKey, profile_key: profileKey } : normalized;
+  if (profileKey === "A5-13-01-FWG14MS") {
+    const receiveId = normalizeId(result.dev_id);
+    const range = receiveId
+      ? fwg14msRangeForReceiveId(receiveId)
+      : String(result.fwg14ms_id_range || "1");
+    // Previously saved manual radio IDs always take priority over a range
+    // selection, even if an old project still lists position 1 or 2.
+    result = {
+      ...result,
+      fwg14ms_id_range: range,
+      dev_id: result.dev_id || fwg14msBaseIdForRange(range),
+    };
+  }
   return isFtrRoomControllerDevice(result)
     ? { ...result, ftr_model: ftrModelForDevice(result) }
     : result;
@@ -883,6 +903,21 @@ const FWG14MS_ID_RANGES = [
 
 function fwg14msBaseIdForRange(range) {
   return FWG14MS_ID_RANGES.find(item => item.value === String(range || "1"))?.baseId || "00-00-18-00";
+}
+
+// Positions 1/2 provide suggested default IDs, not an immutable receive ID.
+// FTD14 retransmission can expose a different ID to a FAM-USB listener.
+function fwg14msRangeForReceiveId(id) {
+  return FWG14MS_ID_RANGES.find(item => item.baseId === normalizeId(id))?.value || "manual";
+}
+function fwg14msReceiveIdForNewProfile(device) {
+  const receiveId = normalizeId(device?.dev_id);
+  // A PCT14-local address is not a weather telegram sender ID.
+  const isLegacyBusAddress = receiveId && isPct14ImportedDevice(device)
+    && /^00-00-00-[0-9A-F]{2}$/.test(receiveId);
+  return receiveId && !isLegacyBusAddress
+    ? receiveId
+    : fwg14msBaseIdForRange(device?.fwg14ms_id_range || "1");
 }
 
 function fts14emBaseIdForRange(range) {
@@ -1416,7 +1451,17 @@ function deviceIdForGateway(device, gw, pct14BaseId) {
   pct14BaseId = device.bus_base_id || pct14BaseId;
   const family = String(profileFor(device?.eep).device_family || device?.device_family || "").toUpperCase();
   if (family === "FWG14MS") {
-    return fwg14msBaseIdForRange(device.fwg14ms_id_range || "1");
+    // Listen for the actual sender ID received through FTD14 / FAM-USB.
+    // The device-position ID is a default only; never rewrite user input.
+    return device.dev_id || fwg14msBaseIdForRange(device.fwg14ms_id_range || "1");
+  }
+  // FWS61 weather data may have been forwarded by FTD14 and saved under a
+  // PCT14-derived project entry. Preserve the radio ID in this specific case;
+  // do not alter established bus-ID handling for unrelated Series-14 devices.
+  const eepOut = String(profileFor(device?.eep).eep_out || device?.eep || "").toUpperCase();
+  if (eepOut === "A5-13-01"
+      && !/^00-00-00-[0-9A-F]{2}$/.test(normalizeId(device.dev_id))) {
+    return device.dev_id;
   }
   const offset = addressFromBusId(device.dev_id);
   if (offset == null || !isPct14ImportedDevice(device)) return device.dev_id;
@@ -2328,12 +2373,12 @@ export default function App() {
     return true;
   };
 
-  const handleOpenProject = async () => {
+  const handleOpenProject = async (filePath = null) => {
     if (!isElectron) {
       showProjectMessage(t("project.desktopOpenOnly"));
       return;
     }
-    const result = await window.electronAPI.openProject();
+    const result = await window.electronAPI.openProject(typeof filePath === 'string' ? filePath : null);
     if (result?.canceled) return;
     if (!result?.ok) {
       showProjectMessage(t("project.openFailed", { error: runtimeText(result?.error || t("project.unknownError")) }));
@@ -2520,6 +2565,12 @@ export default function App() {
       storeLanguage(next);
     }).catch(() => {});
 
+    const openExternal = (filePath) => {
+      if (typeof filePath === 'string' && filePath) projectActionsRef.current.open?.(filePath);
+    };
+    const cleanupExternal = window.electronAPI.onExternalProjectOpen?.(openExternal);
+    window.electronAPI.consumeExternalProjectPath?.().then(openExternal).catch(console.error);
+
     const cleanupMenu = window.electronAPI.onMenuAction((action) => {
       if (action === "new-project") window.location.reload();
       if (action === "open-project") projectActionsRef.current.open?.();
@@ -2557,6 +2608,7 @@ export default function App() {
     return () => {
       disposed = true;
       cleanupMenu?.();
+      cleanupExternal?.();
       cleanupLanguage?.();
       cleanupDeviceDatabase?.();
     };
@@ -2890,8 +2942,9 @@ export default function App() {
       id_range: isFts14em ? (f.id_range || "1") : "1",
       dev_id: isFts14em
         ? (f.dev_id || fts14emBaseIdForRange(f.id_range || "1"))
-        : (isFwg14ms ? fwg14msBaseIdForRange(f.fwg14ms_id_range || "1") : f.dev_id),
-      fwg14ms_id_range: isFwg14ms ? String(f.fwg14ms_id_range || "1") : "1",
+        : (isFwg14ms ? fwg14msReceiveIdForNewProfile(f) : f.dev_id),
+      fwg14ms_id_range: isFwg14ms
+        ? fwg14msRangeForReceiveId(fwg14msReceiveIdForNewProfile(f)) : "1",
       bus_address: isFwg14ms ? String(f.bus_address || "") : "",
       id_count: isF4usm ? Number(p.id_count || (operatingMode === 1 ? 1 : 2)) : undefined,
       channels: isF4usm ? Number(p.channels || (operatingMode === 1 ? 1 : 2)) : undefined,
@@ -2990,11 +3043,12 @@ export default function App() {
       device_type: isFtrRoomControllerDevice(form) ? ftrModelForDevice(form) : (profile.device_type || ""),
       model: profile.eltako || form.model || "",
       eltako: profile.eltako || form.eltako || "",
-      dev_id: isFwg14msProfile ? fwg14msBaseIdForRange(form.fwg14ms_id_range || "1") : form.dev_id,
+      dev_id: form.dev_id,
       device_family: isFsm60bProfile ? "FSM60B" : (isF4usmProfile ? "F4USM61B" : (isFts14emProfile ? "FTS14EM" : (isFwg14msProfile ? "FWG14MS" : (form.device_family || "")))),
       operating_mode: selectedOperatingMode,
       id_range: isFts14emProfile ? String(form.id_range || fts14emRangeForBaseId(form.dev_id) || "1") : form.id_range,
-      fwg14ms_id_range: isFwg14msProfile ? String(form.fwg14ms_id_range || "1") : form.fwg14ms_id_range,
+      fwg14ms_id_range: isFwg14msProfile
+        ? fwg14msRangeForReceiveId(form.dev_id) : form.fwg14ms_id_range,
       bus_address: isFwg14msProfile ? normalizeId(form.bus_address) : form.bus_address,
       id_count: isF4usmProfile ? Number(form.id_count ?? profile.id_count ?? (selectedOperatingMode === 1 ? 1 : 2)) : (isFts14emProfile ? 10 : form.id_count),
       channels: isF4usmProfile ? Number(form.channels ?? profile.channels ?? (selectedOperatingMode === 1 ? 1 : 2)) : form.channels,
@@ -4360,13 +4414,14 @@ export default function App() {
                     <>
                       <label>{t("devices.fwg14msIdRange")}</label>
                       <select
-                        value={form.fwg14ms_id_range || "1"}
+                        value={form.fwg14ms_id_range || fwg14msRangeForReceiveId(form.dev_id)}
                         onChange={e => {
                           const nextRange = e.target.value;
                           setForm(f => ({
                             ...f,
                             fwg14ms_id_range: nextRange,
-                            dev_id: fwg14msBaseIdForRange(nextRange),
+                            dev_id: nextRange === "manual"
+                              ? f.dev_id : fwg14msBaseIdForRange(nextRange),
                           }));
                           setErrors({});
                         }}
@@ -4377,12 +4432,13 @@ export default function App() {
                             {t("devices.fwg14msPosition", { position:item.value, start:item.baseId, end:item.endId })}
                           </option>
                         ))}
+                        <option value="manual">{t("devices.fwg14msManualId")}</option>
                       </select>
                     </>
                   )}
                   <label>{t("devices.deviceId")}</label>
                   <div style={{display:"flex",gap:".35rem"}}>
-                    <input className={errors.dev_id?"err":""} value={form.dev_id} aria-describedby={learnMsg && learnMsgTarget === "device" ? "device-id-learning-status" : undefined} readOnly={String(profile.device_family || "").toUpperCase() === "FWG14MS"} onChange={e=>{setForm(f=>({...f,dev_id:e.target.value})); setErrors({});}} placeholder={String(profile.device_family || "").toUpperCase() === "FTS14EM" ? "00-00-10-01" : (String(profile.device_family || "").toUpperCase() === "FWG14MS" ? "00-00-18-00" : "FF-AA-BB-CC")} style={{flex:1,minWidth:170}}/>
+                    <input className={errors.dev_id?"err":""} value={form.dev_id} aria-describedby={learnMsg && learnMsgTarget === "device" ? "device-id-learning-status" : undefined} onChange={e=>{setForm(f=>({...f,dev_id:e.target.value, fwg14ms_id_range:String(profile.device_family || "").toUpperCase()==="FWG14MS" ? fwg14msRangeForReceiveId(e.target.value) : f.fwg14ms_id_range})); setErrors({});}} placeholder={String(profile.device_family || "").toUpperCase() === "FTS14EM" ? "00-00-10-01" : (String(profile.device_family || "").toUpperCase() === "FWG14MS" ? "00-00-18-00" : "FF-AA-BB-CC")} style={{flex:1,minWidth:170}}/>
                     {String(profile.device_family || "").toUpperCase() !== "FWG14MS" && <button
                       className="btn ghost"
                       onClick={learningIdTarget === "device" ? handleCancelLearnDeviceId : (String(profile.device_family || "").toUpperCase() === "FTS14EM" ? handleLearnFts14emBaseId : handleLearnDeviceId)}

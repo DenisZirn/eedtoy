@@ -136,6 +136,51 @@ assertIncludes(yaml, 'teach_in_telegram: "4C-08-0D-80"\n        bus_address: "00
 assertIncludes(yaml, '- id: "00-00-18-10"\n        eep: "A5-13-01"\n        name: "FWG14MS 00-00-00-3C"', 'Position 2 YAML uses the second weather receive ID');
 assertIncludes(yaml, 'bus_address: "00-00-00-3C"', 'Position 2 YAML retains its independent PCT14 bus address');
 
+// FTD14 bridges FWG14MS weather data onto the radio path. The sender
+// address actually received by FAM-USB must win over the default range.
+const forwardedWeather = {
+  ...position1,
+  dev_id: 'FF-AE-72-80',
+  fwg14ms_id_range: 'manual',
+  export_gateway_key: 'fam-usb|FF-A6-07-00',
+};
+const famUsb = { type:'fam-usb', base_id:'FF-A6-07-00' };
+assert(api.deviceIdForGateway(forwardedWeather, famUsb, 'FF-BF-5C-80') === 'FF-AE-72-80',
+  'Manual radio receive ID is not overwritten by FWG14MS range or FAM-USB base ID');
+const forwardedYaml = api.generateYaml(famUsb, [forwardedWeather], [], 'FF-BF-5C-80', 'de');
+assertIncludes(forwardedYaml, '- id: "FF-AE-72-80"\n        eep: "A5-13-01"',
+  'FWG14MS via FTD14 exports actual radio ID under FAM-USB');
+assertIncludes(forwardedYaml, 'device_type: "FWG14MS"',
+  'FWG14MS keeps its technical device type when routed via FTD14');
+assert(!forwardedYaml.includes('- id: "00-00-18-00"'),
+  'FWG14MS manual ID is not silently replaced by position-1 default');
+
+const savedManual = api.normalizeLoadedDeviceProfile({
+  ...forwardedWeather,
+  fwg14ms_id_range: '1', // prior EEDTOY stored this even for a custom ID
+});
+assert(savedManual.dev_id === 'FF-AE-72-80' && savedManual.fwg14ms_id_range === 'manual',
+  'Opening an existing project retains manual FWG14MS ID even with stale range metadata');
+const legacyManual = api.normalizeLoadedDeviceProfile({
+  dev_id: 'FF-AE-72-80', eep:'A5-13-01', device_type:'FWG14MS',
+  name:'Wetter', room:'PCT14 Adresse 59', imported_from_pct14:true,
+});
+assert(legacyManual.eep === 'A5-13-01-FWG14MS' && legacyManual.dev_id === 'FF-AE-72-80',
+  'Legacy FWG14MS upgrade does not overwrite previously hand-entered radio IDs');
+assert(legacyManual.bus_address === '',
+  'Custom radio ID is not copied into PCT14 bus-address metadata');
+
+const fws61Forwarded = {
+  name:'Weather FWS61 profile', dev_id:'FF-AE-72-80', eep:'A5-13-01',
+  platform:'sensor', device_type:'FWS61', imported_from_pct14:true,
+  room:'PCT14 Adresse 59', export_gateway_key:'fam-usb|FF-A6-07-00',
+};
+assert(api.deviceIdForGateway(fws61Forwarded, famUsb, 'FF-BF-5C-80') === 'FF-AE-72-80',
+  'FWS61 workaround with manually entered radio ID remains unchanged under FAM-USB');
+const fwsYaml = api.generateYaml(famUsb, [fws61Forwarded], [], 'FF-BF-5C-80', 'de');
+assertIncludes(fwsYaml, '- id: "FF-AE-72-80"\n        eep: "A5-13-01"',
+  'FWS61 workaround exports the same actual radio ID');
+
 const unrelatedSeries14 = {
   name: 'FWZ14 00-00-00-2A',
   dev_id: '00-00-00-2A',
